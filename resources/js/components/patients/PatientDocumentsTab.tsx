@@ -23,6 +23,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type {
     DocumentCategoryOption,
@@ -292,20 +299,23 @@ export function PatientDocumentsTab({
 
                         <div className="space-y-1.5">
                             <Label htmlFor="doc_category">Categoría *</Label>
-                            <select
-                                id="doc_category"
+                            <Select
                                 value={data.category}
-                                onChange={(e) =>
-                                    setData('category', e.target.value as DocumentCategoryValue)
+                                onValueChange={(value) =>
+                                    setData('category', value as DocumentCategoryValue)
                                 }
-                                className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                {categories.map((cat) => (
-                                    <option key={cat.value} value={cat.value}>
-                                        {cat.label}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="doc_category">
+                                    <SelectValue placeholder="Selecciona una categoría..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {categories.map((cat) => (
+                                        <SelectItem key={cat.value} value={cat.value}>
+                                            {cat.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             {errors.category && (
                                 <p className="text-xs text-destructive">{errors.category}</p>
                             )}

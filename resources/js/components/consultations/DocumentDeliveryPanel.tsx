@@ -19,6 +19,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { DoctorClinicInfo, WorkspacePatient } from '@/types';
 
@@ -210,18 +217,21 @@ export function DocumentDeliveryPanel({
                     <>
                         <div className="space-y-1.5">
                             <Label htmlFor="pdf_doc_type">Documento a generar</Label>
-                            <select
-                                id="pdf_doc_type"
+                            <Select
                                 value={docType}
-                                onChange={(e) => setDocType(e.target.value as PdfDocType)}
-                                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                onValueChange={(value) => setDocType(value as PdfDocType)}
                             >
-                                {PDF_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="pdf_doc_type" className="font-medium">
+                                    <SelectValue placeholder="Selecciona un documento..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {PDF_OPTIONS.map((opt) => (
+                                        <SelectItem key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         {docType === 'lab_order' && (
@@ -317,17 +327,20 @@ export function DocumentDeliveryPanel({
                                     <Label htmlFor="ref_urgency" className="text-xs">
                                         Prioridad
                                     </Label>
-                                    <select
-                                        id="ref_urgency"
+                                    <Select
                                         value={urgency}
-                                        onChange={(e) =>
-                                            setUrgency(e.target.value as 'normal' | 'urgente')
+                                        onValueChange={(value) =>
+                                            setUrgency(value as 'normal' | 'urgente')
                                         }
-                                        className="flex h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
                                     >
-                                        <option value="normal">Normal</option>
-                                        <option value="urgente">Urgente</option>
-                                    </select>
+                                        <SelectTrigger id="ref_urgency">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="normal">Normal</SelectItem>
+                                            <SelectItem value="urgente">Urgente</SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-1 sm:col-span-3">
                                     <Label htmlFor="referral_reason" className="text-xs">

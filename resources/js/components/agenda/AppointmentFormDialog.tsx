@@ -11,6 +11,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toDateTimeLocalValue } from '@/components/agenda/statusStyles';
 import type { AgendaAppointment, DoctorOption, PatientOption } from '@/types';
@@ -101,21 +108,22 @@ export function AppointmentFormDialog({
                     {!isRescheduling && (
                         <div className="space-y-1.5">
                             <Label htmlFor="appt_patient">Paciente *</Label>
-                            <select
-                                id="appt_patient"
-                                required
-                                value={data.patient_id}
-                                onChange={(e) => setData('patient_id', e.target.value)}
-                                className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            <Select
+                                value={data.patient_id || ''}
+                                onValueChange={(value) => setData('patient_id', value)}
                             >
-                                <option value="">Selecciona un paciente...</option>
-                                {patients.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                        {p.document_id ? ` (${p.document_id})` : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="appt_patient">
+                                    <SelectValue placeholder="Selecciona un paciente..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {patients.map((p) => (
+                                        <SelectItem key={p.id} value={String(p.id)}>
+                                            {p.name}
+                                            {p.document_id ? ` (${p.document_id})` : ''}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             {errors.patient_id && (
                                 <p className="text-xs text-destructive">{errors.patient_id}</p>
                             )}
@@ -124,20 +132,21 @@ export function AppointmentFormDialog({
 
                     <div className="space-y-1.5">
                         <Label htmlFor="appt_doctor">Médico *</Label>
-                        <select
-                            id="appt_doctor"
-                            required
-                            value={data.doctor_id}
-                            onChange={(e) => setData('doctor_id', e.target.value)}
-                            className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        <Select
+                            value={data.doctor_id || ''}
+                            onValueChange={(value) => setData('doctor_id', value)}
                         >
-                            <option value="">Selecciona un médico...</option>
-                            {doctors.map((d) => (
-                                <option key={d.id} value={d.id}>
-                                    {d.name}
-                                </option>
-                            ))}
-                        </select>
+                            <SelectTrigger id="appt_doctor">
+                                <SelectValue placeholder="Selecciona un médico..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {doctors.map((d) => (
+                                    <SelectItem key={d.id} value={String(d.id)}>
+                                        {d.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         {errors.doctor_id && (
                             <p className="text-xs text-destructive">{errors.doctor_id}</p>
                         )}

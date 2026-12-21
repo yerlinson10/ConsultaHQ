@@ -86,14 +86,11 @@ export default function TemplatesIndex({ templates, templateTypes }: TemplatesIn
                 )}
 
                 <Card>
-                    <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <CardTitle>Plantillas médicas</CardTitle>
-                            <CardDescription>
-                                Exclusivo del rol médico. Aplicables directamente durante la consulta.
-                            </CardDescription>
-                        </div>
-                        <Badge variant="clinical">Exclusivo médico</Badge>
+                    <CardHeader>
+                        <CardTitle>Plantillas médicas</CardTitle>
+                        <CardDescription>
+                            Aplicables directamente durante la consulta.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <div className="flex flex-wrap gap-1.5">

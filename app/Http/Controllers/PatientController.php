@@ -7,6 +7,7 @@ use App\Http\Requests\StorePatientRequest;
 use App\Http\Requests\UpdatePatientRequest;
 use App\Models\Patient;
 use App\Models\PatientDocument;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -68,6 +69,22 @@ class PatientController extends Controller
         return redirect()
             ->route('patients.show', $patient)
             ->with('success', 'Paciente registrado correctamente.');
+    }
+
+    public function quickStore(StorePatientRequest $request): JsonResponse
+    {
+        Gate::authorize('create', Patient::class);
+
+        $data = $request->validated();
+        unset($data['background_notes']);
+
+        $patient = Patient::query()->create($data);
+
+        return response()->json([
+            'id' => $patient->id,
+            'name' => $patient->full_name,
+            'document_id' => $patient->document_id,
+        ], 201);
     }
 
     public function show(Request $request, Patient $patient): Response

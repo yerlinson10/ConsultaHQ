@@ -12,6 +12,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { toDateTimeLocalValue } from '@/components/agenda/statusStyles';
 import type { DoctorOption, PatientOption, WaitlistEntryItem } from '@/types';
 
@@ -140,20 +147,21 @@ export function WaitlistDialog({
                     >
                         <div className="space-y-1 sm:col-span-5">
                             <Label htmlFor="wl_patient">Paciente</Label>
-                            <select
-                                id="wl_patient"
-                                required
-                                value={addForm.data.patient_id}
-                                onChange={(e) => addForm.setData('patient_id', e.target.value)}
-                                className="flex h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            <Select
+                                value={addForm.data.patient_id || ''}
+                                onValueChange={(value) => addForm.setData('patient_id', value)}
                             >
-                                <option value="">Selecciona...</option>
-                                {patients.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="wl_patient">
+                                    <SelectValue placeholder="Selecciona..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {patients.map((p) => (
+                                        <SelectItem key={p.id} value={String(p.id)}>
+                                            {p.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="space-y-1 sm:col-span-3">
                             <Label htmlFor="wl_date">Fecha preferida</Label>
@@ -209,21 +217,23 @@ export function WaitlistDialog({
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div className="space-y-1">
                                 <Label htmlFor="conv_doctor">Médico</Label>
-                                <select
-                                    id="conv_doctor"
-                                    required
-                                    value={convertForm.data.doctor_id}
-                                    onChange={(e) =>
-                                        convertForm.setData('doctor_id', e.target.value)
+                                <Select
+                                    value={convertForm.data.doctor_id || ''}
+                                    onValueChange={(value) =>
+                                        convertForm.setData('doctor_id', value)
                                     }
-                                    className="flex h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
                                 >
-                                    {doctors.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                            {d.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    <SelectTrigger id="conv_doctor">
+                                        <SelectValue placeholder="Selecciona un médico..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {doctors.map((d) => (
+                                            <SelectItem key={d.id} value={String(d.id)}>
+                                                {d.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="conv_time">Fecha y hora</Label>

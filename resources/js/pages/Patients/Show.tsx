@@ -17,7 +17,6 @@ import {
 import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
 import { PatientDocumentsTab } from '@/components/patients/PatientDocumentsTab';
 import { PatientFormDialog } from '@/components/patients/PatientFormDialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -201,14 +200,11 @@ export default function PatientsShow({
 
                         {can.view_clinical && (
                             <Card>
-                                <CardHeader className="flex flex-row items-center justify-between">
-                                    <div>
-                                        <CardTitle>Antecedentes rápidos</CardTitle>
-                                        <CardDescription>
-                                            Nota clínica resumida exclusiva del médico.
-                                        </CardDescription>
-                                    </div>
-                                    <Badge variant="clinical">Acceso clínico</Badge>
+                                <CardHeader>
+                                    <CardTitle>Antecedentes rápidos</CardTitle>
+                                    <CardDescription>
+                                        Nota clínica resumida del paciente.
+                                    </CardDescription>
                                 </CardHeader>
                                 <CardContent>
                                     {patient.background_notes ? (

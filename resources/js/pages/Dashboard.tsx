@@ -9,7 +9,6 @@ import {
     Wallet,
 } from 'lucide-react';
 import { AppLayout } from '@/layouts/AppLayout';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { SharedPageProps } from '@/types';
@@ -110,14 +109,11 @@ export default function Dashboard({ stats, clinicalStats }: DashboardProps) {
                 {/* Clinical section (strictly hidden when user cannot access clinical data) */}
                 {user.can_access_clinical && clinicalStats ? (
                     <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle>Resumen clínico</CardTitle>
-                                <CardDescription>
-                                    Visible exclusivamente para el rol médico.
-                                </CardDescription>
-                            </div>
-                            <Badge variant="clinical">Acceso clínico</Badge>
+                        <CardHeader>
+                            <CardTitle>Resumen clínico</CardTitle>
+                            <CardDescription>
+                                Consultas, informes y plantillas activas.
+                            </CardDescription>
                         </CardHeader>
                         <CardContent>
                             <div className="grid gap-4 sm:grid-cols-3">

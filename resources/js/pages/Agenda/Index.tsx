@@ -18,6 +18,13 @@ import { WaitlistDialog, type PrefilledSlot } from '@/components/agenda/Waitlist
 import { WaitingRoomPanel } from '@/components/agenda/WaitingRoomPanel';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { AppLayout } from '@/layouts/AppLayout';
 import { cn } from '@/lib/utils';
 import type {
@@ -339,23 +346,32 @@ export default function AgendaIndex({
                                                     </div>
 
                                                     <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                                                        <select
-                                                            aria-label={`Estado de cita de ${appt.patient_name}`}
+                                                        <Select
                                                             value={appt.status}
-                                                            onChange={(e) =>
+                                                            onValueChange={(value) =>
                                                                 handleStatusChange(
                                                                     appt.id,
-                                                                    e.target.value as AppointmentStatusValue,
+                                                                    value as AppointmentStatusValue,
                                                                 )
                                                             }
-                                                            className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                         >
-                                                            {statusOptions.map((opt) => (
-                                                                <option key={opt.value} value={opt.value}>
-                                                                    {opt.label}
-                                                                </option>
-                                                            ))}
-                                                        </select>
+                                                            <SelectTrigger
+                                                                aria-label={`Estado de cita de ${appt.patient_name}`}
+                                                                className="h-8 w-[148px] text-xs font-medium"
+                                                            >
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {statusOptions.map((opt) => (
+                                                                    <SelectItem
+                                                                        key={opt.value}
+                                                                        value={opt.value}
+                                                                    >
+                                                                        {opt.label}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
 
                                                         {canAccessClinical && (
                                                             <Button asChild size="sm">

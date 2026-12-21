@@ -12,6 +12,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type {
     MedicalTemplateContent,
@@ -197,20 +204,23 @@ export function MedicalTemplateDialog({
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="tpl_type">Tipo *</Label>
-                            <select
-                                id="tpl_type"
+                            <Select
                                 value={type}
-                                onChange={(e) =>
-                                    setType(e.target.value as MedicalTemplateTypeValue)
+                                onValueChange={(value) =>
+                                    setType(value as MedicalTemplateTypeValue)
                                 }
-                                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                {templateTypes.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="tpl_type">
+                                    <SelectValue placeholder="Selecciona un tipo..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {templateTypes.map((opt) => (
+                                        <SelectItem key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
 

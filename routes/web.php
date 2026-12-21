@@ -98,6 +98,9 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/patients', [PatientController::class, 'store'])
         ->middleware('can:create,'.Patient::class)
         ->name('patients.store');
+    Route::post('/patients/quick', [PatientController::class, 'quickStore'])
+        ->middleware('can:create,'.Patient::class)
+        ->name('patients.quick-store');
     Route::get('/patients/{patient}', [PatientController::class, 'show'])
         ->middleware('can:view,patient')
         ->name('patients.show');

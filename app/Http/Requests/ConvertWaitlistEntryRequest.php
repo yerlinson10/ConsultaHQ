@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\UserRole;
 use App\Enums\WaitlistStatus;
 use App\Models\Appointment;
+use App\Models\User;
 use App\Models\WaitlistEntry;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,6 +17,21 @@ class ConvertWaitlistEntryRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('doctor_id')) {
+            $defaultDoctorId = User::query()
+                ->where('role', UserRole::Doctor->value)
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->value('id');
+
+            if ($defaultDoctorId !== null) {
+                $this->merge(['doctor_id' => $defaultDoctorId]);
+            }
+        }
     }
 
     /**

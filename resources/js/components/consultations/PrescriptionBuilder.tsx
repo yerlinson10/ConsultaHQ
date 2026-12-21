@@ -4,6 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { MedicalTemplateItem, PrescriptionItemDraft } from '@/types';
 
@@ -144,19 +151,24 @@ export function PrescriptionBuilder({
 
                 <div className="flex flex-wrap items-center gap-2">
                     {templates.length > 0 && (
-                        <select
-                            aria-label="Aplicar combo de receta"
-                            value={selectedTemplateId}
-                            onChange={(e) => applyTemplate(e.target.value)}
-                            className="h-8 rounded-md border border-input bg-card px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        <Select
+                            value={selectedTemplateId || ''}
+                            onValueChange={(value) => applyTemplate(value)}
                         >
-                            <option value="">Aplicar combo de receta...</option>
-                            {templates.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                    {t.name}
-                                </option>
-                            ))}
-                        </select>
+                            <SelectTrigger
+                                aria-label="Aplicar combo de receta"
+                                className="h-8 w-52 text-xs font-medium"
+                            >
+                                <SelectValue placeholder="Aplicar combo de receta..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {templates.map((t) => (
+                                    <SelectItem key={t.id} value={String(t.id)}>
+                                        {t.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     )}
 
                     <Button

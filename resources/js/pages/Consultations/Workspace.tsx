@@ -5,10 +5,16 @@ import { ClinicalTimelinePanel } from '@/components/consultations/ClinicalTimeli
 import { DocumentDeliveryPanel } from '@/components/consultations/DocumentDeliveryPanel';
 import { PrescriptionBuilder } from '@/components/consultations/PrescriptionBuilder';
 import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/AppLayout';
 import type {
@@ -139,15 +145,12 @@ export default function ConsultationWorkspace({
                     : `Cédula / ID: ${patient.document_id ?? '—'}`
             }
             actions={
-                <div className="flex items-center gap-2">
-                    <Button asChild size="sm" variant="outline">
-                        <Link href={appointment ? '/agenda' : `/patients/${patient.id}`}>
-                            <ArrowLeft className="h-4 w-4" />
-                            <span className="hidden sm:inline">Volver</span>
-                        </Link>
-                    </Button>
-                    <Badge variant="clinical">Exclusivo médico</Badge>
-                </div>
+                <Button asChild size="sm" variant="outline">
+                    <Link href={appointment ? '/agenda' : `/patients/${patient.id}`}>
+                        <ArrowLeft className="h-4 w-4" />
+                        <span className="hidden sm:inline">Volver</span>
+                    </Link>
+                </Button>
             }
         >
             <Head title={`Consulta — ${patient.full_name}`} />
@@ -189,19 +192,24 @@ export default function ConsultationWorkspace({
                                 </div>
 
                                 {noteTemplates.length > 0 && (
-                                    <select
-                                        aria-label="Aplicar plantilla de informe"
-                                        value={selectedNoteTemplate}
-                                        onChange={(e) => applyNoteTemplate(e.target.value)}
-                                        className="h-8 rounded-md border border-input bg-card px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    <Select
+                                        value={selectedNoteTemplate || ''}
+                                        onValueChange={(value) => applyNoteTemplate(value)}
                                     >
-                                        <option value="">Aplicar plantilla de informe...</option>
-                                        {noteTemplates.map((tpl) => (
-                                            <option key={tpl.id} value={tpl.id}>
-                                                [{tpl.type_label}] {tpl.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            aria-label="Aplicar plantilla de informe"
+                                            className="h-8 w-64 text-xs font-medium"
+                                        >
+                                            <SelectValue placeholder="Aplicar plantilla de informe..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {noteTemplates.map((tpl) => (
+                                                <SelectItem key={tpl.id} value={String(tpl.id)}>
+                                                    [{tpl.type_label}] {tpl.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 )}
                             </CardHeader>
 

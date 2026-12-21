@@ -118,14 +118,11 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
 
                     <TabsContent value="profile">
                         <Card>
-                            <CardHeader className="flex flex-row items-center justify-between">
-                                <div>
-                                    <CardTitle>Datos del consultorio y profesional</CardTitle>
-                                    <CardDescription>
-                                        Estos datos, junto con tu firma digital y sello, aparecerán en todos los PDFs generados con Gotenberg.
-                                    </CardDescription>
-                                </div>
-                                <Badge variant="clinical">Exclusivo médico</Badge>
+                            <CardHeader>
+                                <CardTitle>Datos del consultorio y profesional</CardTitle>
+                                <CardDescription>
+                                    Estos datos, junto con tu firma digital y sello, aparecerán en todos los PDFs generados con Gotenberg.
+                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <form onSubmit={handleSubmit} className="space-y-6">
@@ -292,14 +289,11 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
 
                     <TabsContent value="audit">
                         <Card>
-                            <CardHeader className="flex flex-row items-center justify-between">
-                                <div>
-                                    <CardTitle>Auditoría reciente</CardTitle>
-                                    <CardDescription>
-                                        Registro de cambios auditados (created, updated, deleted) sobre los modelos del sistema.
-                                    </CardDescription>
-                                </div>
-                                <Badge variant="clinical">Exclusivo médico</Badge>
+                            <CardHeader>
+                                <CardTitle>Auditoría reciente</CardTitle>
+                                <CardDescription>
+                                    Registro de cambios auditados (created, updated, deleted) sobre los modelos del sistema.
+                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 {recentLogs.length === 0 ? (

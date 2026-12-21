@@ -241,15 +241,11 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                             </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
-                            {actions}
-                            <Badge
-                                variant={user.can_access_clinical ? 'clinical' : 'operational'}
-                                className="hidden sm:inline-flex"
-                            >
-                                {user.role_label}
-                            </Badge>
-                        </div>
+                        {actions && (
+                            <div className="flex shrink-0 items-center gap-2">
+                                {actions}
+                            </div>
+                        )}
                     </header>
 
                     <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">

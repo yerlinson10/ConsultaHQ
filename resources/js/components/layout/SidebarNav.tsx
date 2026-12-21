@@ -1,5 +1,4 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ShieldCheck, Stethoscope } from 'lucide-react';
 import { getVisibleNavItems } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 import {
@@ -23,29 +22,9 @@ export function SidebarNav({ user, collapsed = false, onNavigate }: SidebarNavPr
     return (
         <nav aria-label="Navegación principal" className="flex flex-1 flex-col gap-1 px-3 py-4">
             {!collapsed && (
-                <div className="mb-2 flex items-center justify-between px-2.5">
+                <div className="mb-2 px-2.5">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Menú
-                    </span>
-                    <span
-                        className={cn(
-                            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium',
-                            user.can_access_clinical
-                                ? 'bg-teal-50 text-teal-700'
-                                : 'bg-slate-100 text-slate-600',
-                        )}
-                    >
-                        {user.can_access_clinical ? (
-                            <>
-                                <Stethoscope className="h-3 w-3" />
-                                Clínico
-                            </>
-                        ) : (
-                            <>
-                                <ShieldCheck className="h-3 w-3" />
-                                Operativo
-                            </>
-                        )}
                     </span>
                 </div>
             )}
