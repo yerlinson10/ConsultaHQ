@@ -63,6 +63,11 @@ class Patient extends Model
         return $this->hasMany(PatientDocument::class);
     }
 
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
+
     public function auditLogs(): MorphMany
     {
         return $this->morphMany(AuditLog::class, 'auditable');

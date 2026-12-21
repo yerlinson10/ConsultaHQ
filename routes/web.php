@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\AppointmentStatus;
+use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDocumentController;
+use App\Http\Controllers\WaitlistController;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\ClinicalRecord;
@@ -36,8 +39,8 @@ Route::middleware('auth')->group(function (): void {
             'appointments_today' => Appointment::query()->whereDate('scheduled_at', today())->count(),
             'arrivals_waiting' => Appointment::query()
                 ->whereDate('scheduled_at', today())
-                ->whereNotNull('arrived_at')
-                ->where('status', 'arrived')
+                ->whereNotNull('waiting_room_arrived_at')
+                ->where('status', AppointmentStatus::WaitingRoom->value)
                 ->count(),
             'payments_today_cents' => Payment::query()
                 ->whereDate('paid_at', today())
@@ -59,26 +62,30 @@ Route::middleware('auth')->group(function (): void {
         ]);
     })->name('dashboard');
 
-    Route::get('/agenda', function () {
-        $appointments = Appointment::query()
-            ->with(['patient:id,first_name,last_name,document_id', 'doctor:id,name'])
-            ->orderBy('scheduled_at')
-            ->limit(25)
-            ->get()
-            ->map(fn (Appointment $a) => [
-                'id' => $a->id,
-                'patient_name' => $a->patient?->full_name ?? 'Sin paciente',
-                'doctor_name' => $a->doctor?->name ?? '—',
-                'scheduled_at' => $a->scheduled_at?->toIso8601String(),
-                'arrived_at' => $a->arrived_at?->toIso8601String(),
-                'status' => $a->status,
-                'reason' => $a->reason,
-            ]);
+    Route::get('/agenda', [AgendaController::class, 'index'])
+        ->middleware('can:viewAny,'.Appointment::class)
+        ->name('agenda');
+    Route::post('/appointments', [AgendaController::class, 'store'])
+        ->middleware('can:create,'.Appointment::class)
+        ->name('appointments.store');
+    Route::put('/appointments/{appointment}/reschedule', [AgendaController::class, 'reschedule'])
+        ->middleware('can:update,appointment')
+        ->name('appointments.reschedule');
+    Route::patch('/appointments/{appointment}/status', [AgendaController::class, 'updateStatus'])
+        ->middleware('can:updateStatus,appointment')
+        ->name('appointments.status');
+    Route::delete('/appointments/{appointment}', [AgendaController::class, 'destroy'])
+        ->middleware('can:delete,appointment')
+        ->name('appointments.destroy');
 
-        return Inertia::render('Agenda', [
-            'appointments' => $appointments,
-        ]);
-    })->middleware('can:viewAny,'.Appointment::class)->name('agenda');
+    Route::post('/waitlist', [WaitlistController::class, 'store'])
+        ->name('waitlist.store');
+    Route::patch('/waitlist/{waitlistEntry}', [WaitlistController::class, 'update'])
+        ->name('waitlist.update');
+    Route::post('/waitlist/{waitlistEntry}/convert', [WaitlistController::class, 'convert'])
+        ->name('waitlist.convert');
+    Route::delete('/waitlist/{waitlistEntry}', [WaitlistController::class, 'destroy'])
+        ->name('waitlist.destroy');
 
     Route::get('/patients', [PatientController::class, 'index'])
         ->middleware('can:viewAny,'.Patient::class)

@@ -115,3 +115,61 @@ export interface PatientDocumentItem {
     can_delete: boolean;
     can_toggle_sensitivity: boolean;
 }
+
+export type AppointmentStatusValue =
+    | 'scheduled'
+    | 'confirmed'
+    | 'waiting_room'
+    | 'in_consultation'
+    | 'completed'
+    | 'no_show'
+    | 'cancelled';
+
+export type WaitlistStatusValue = 'waiting' | 'scheduled' | 'cancelled';
+
+export interface AgendaAppointment {
+    id: number;
+    patient_id: number;
+    patient_name: string;
+    patient_document: string | null;
+    patient_phone: string | null;
+    patient_has_allergies: boolean;
+    doctor_id: number;
+    doctor_name: string;
+    scheduled_at: string;
+    duration_minutes: number;
+    status: AppointmentStatusValue;
+    status_label: string;
+    waiting_room_arrived_at: string | null;
+    consultation_started_at: string | null;
+    reason: string | null;
+    notes: string | null;
+}
+
+export interface WaitlistEntryItem {
+    id: number;
+    patient_id: number;
+    patient_name: string;
+    patient_document: string | null;
+    patient_phone: string | null;
+    preferred_date: string | null;
+    notes: string | null;
+    status: WaitlistStatusValue;
+    created_at: string | null;
+}
+
+export interface DoctorOption {
+    id: number;
+    name: string;
+}
+
+export interface PatientOption {
+    id: number;
+    name: string;
+    document_id: string | null;
+}
+
+export interface StatusOption {
+    value: AppointmentStatusValue;
+    label: string;
+}

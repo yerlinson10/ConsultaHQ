@@ -36,6 +36,13 @@ class AppointmentPolicy
             : Response::deny('No tienes permisos para modificar esta cita.');
     }
 
+    public function updateStatus(User $user, Appointment $appointment): Response
+    {
+        return $user->is_active && ($user->isDoctor() || $user->isSecretaria())
+            ? Response::allow()
+            : Response::deny('No tienes permisos para cambiar el estado de esta cita.');
+    }
+
     public function markArrived(User $user, Appointment $appointment): Response
     {
         return $user->is_active && ($user->isDoctor() || $user->isSecretaria())
