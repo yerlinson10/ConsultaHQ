@@ -1,45 +1,55 @@
 @extends('pdf.layout')
 
+@section('allergy_strip')
+    @if (!empty($patient['allergies']))
+        <div class="allergy-note">
+            <strong>Alergias:</strong> {{ implode(', ', $patient['allergies']) }}
+        </div>
+    @endif
+@endsection
+
+@section('validity_note')Válido por 30 días desde su emisión (vence: {{ $validUntil }})@endsection
+
 @section('content')
     @if (!empty($consultation['diagnosis']))
-        <div class="section-title">Impresión diagnóstica</div>
-        <p style="margin: 0 0 10px 0;">{{ $consultation['diagnosis'] }}</p>
+        <div class="heading">Impresión diagnóstica</div>
+        <p class="body-text" style="margin-bottom: 24px;">{{ $consultation['diagnosis'] }}</p>
     @endif
-
-    <div class="section-title">Exámenes y estudios solicitados</div>
 
     @php
         $selected = array_map('mb_strtolower', $extra['selected_studies'] ?? []);
     @endphp
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
-        @foreach ($extra['study_groups'] as $groupName => $tests)
-            <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; page-break-inside: avoid;">
-                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #0f766e; margin-bottom: 6px;">
-                    {{ $groupName }}
-                </div>
-                @foreach ($tests as $test)
-                    @php
-                        $isChecked = in_array(mb_strtolower($test), $selected, true);
-                    @endphp
-                    <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11px;">
-                        <span style="display: inline-block; width: 13px; height: 13px; line-height: 11px; text-align: center; border: 1.5px solid {{ $isChecked ? '#0f766e' : '#64748b' }}; background: {{ $isChecked ? '#0f766e' : '#ffffff' }}; color: #ffffff; font-size: 9px; font-weight: 700; border-radius: 2px;">
-                            {!! $isChecked ? '&#10003;' : '&nbsp;' !!}
-                        </span>
-                        <span style="{{ $isChecked ? 'font-weight: 600;' : '' }}">{{ $test }}</span>
-                    </div>
-                @endforeach
-            </div>
-        @endforeach
-    </div>
+    <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+            @foreach ($extra['study_groups'] as $groupName => $tests)
+                <td style="width: 50%; vertical-align: top; padding: 0 {{ $loop->first ? '24px' : '0' }} 0 0;">
+                    <div class="heading" style="margin-top: 0; margin-bottom: 12px;">{{ $groupName }}</div>
+                    @foreach ($tests as $test)
+                        @php
+                            $isChecked = in_array(mb_strtolower($test), $selected, true);
+                        @endphp
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 9px; font-size: 11px;">
+                            <span style="display: inline-block; width: 12px; height: 12px; line-height: 10px; text-align: center; border: 1px solid {{ $isChecked ? 'var(--accent)' : '#9ca3af' }}; background: {{ $isChecked ? 'var(--accent)' : '#ffffff' }}; color: #ffffff; font-size: 8.5px; font-weight: 700; flex-shrink: 0;">
+                                {!! $isChecked ? '&#10003;' : '&nbsp;' !!}
+                            </span>
+                            <span style="color: {{ $isChecked ? 'var(--ink)' : 'var(--ink-soft)' }}; font-weight: {{ $isChecked ? '600' : '400' }};">
+                                {{ $test }}
+                            </span>
+                        </div>
+                    @endforeach
+                </td>
+            @endforeach
+        </tr>
+    </table>
 
-    <div class="section-title" style="margin-top: 16px;">Otros estudios / Pruebas adicionales</div>
-    <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; min-height: 54px; white-space: pre-wrap;">{{ !empty($extra['other_studies']) ? $extra['other_studies'] : '_______________________________________________________________' }}</div>
+    @if (!empty($extra['other_studies']))
+        <div class="heading" style="margin-top: 28px;">Otros estudios solicitados</div>
+        <p class="body-text">{{ $extra['other_studies'] }}</p>
+    @endif
 
     @if (!empty($extra['instructions']))
-        <div class="notes-box">
-            <strong>Indicaciones de preparación:</strong><br>
-            {{ $extra['instructions'] }}
-        </div>
+        <div class="heading" style="margin-top: 24px;">Indicaciones de preparación</div>
+        <p class="body-muted">{{ $extra['instructions'] }}</p>
     @endif
 @endsection

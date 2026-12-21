@@ -5,6 +5,7 @@ use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\ClinicalPdfController;
 use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\GeneratedDocumentController;
 use App\Http\Controllers\MedicalTemplateController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDocumentController;
@@ -175,6 +176,13 @@ Route::middleware('auth')->group(function (): void {
             ->name('consultations.pdf');
         Route::post('/consultations/{consultation}/pdf/{type}/email', [ClinicalPdfController::class, 'sendEmail'])
             ->name('consultations.pdf.email');
+
+        Route::get('/patients/{patient}/generated-documents/{generatedDocument}/preview', [GeneratedDocumentController::class, 'preview'])
+            ->name('patients.generated-documents.preview');
+        Route::get('/patients/{patient}/generated-documents/{generatedDocument}/download', [GeneratedDocumentController::class, 'download'])
+            ->name('patients.generated-documents.download');
+        Route::delete('/patients/{patient}/generated-documents/{generatedDocument}', [GeneratedDocumentController::class, 'destroy'])
+            ->name('patients.generated-documents.destroy');
 
         Route::get('/settings', [SettingsController::class, 'index'])
             ->middleware('can:viewAny,'.AuditLog::class)

@@ -277,4 +277,52 @@ class AgendaAndWaitlistTest extends TestCase
 
         $this->assertDatabaseMissing('waitlist_entries', ['id' => $otherEntry->id]);
     }
+
+    public function test_quick_patient_creation_and_default_doctor_assignment(): void
+    {
+        $response = $this->actingAs($this->secretaria)->postJson('/patients/quick', [
+            'first_name' => 'Camila',
+            'last_name' => 'Rojas',
+            'document_id' => '001-8877665-1',
+            'phone' => '809-555-7788',
+        ]);
+
+        $response->assertCreated()
+            ->assertJson([
+                'name' => 'Camila Rojas',
+                'document_id' => '001-8877665-1',
+            ]);
+
+        $patientId = (int) $response->json('id');
+
+        // Schedule appointment without sending doctor_id (single-doctor flow)
+        $this->actingAs($this->secretaria)->post('/appointments', [
+            'patient_id' => $patientId,
+            'scheduled_at' => '2026-12-26 09:00:00',
+            'duration_minutes' => 30,
+            'reason' => 'Primera consulta',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('appointments', [
+            'patient_id' => $patientId,
+            'doctor_id' => $this->doctor->id,
+            'reason' => 'Primera consulta',
+        ]);
+
+        // Waitlist conversion without sending doctor_id
+        $entry = WaitlistEntry::create([
+            'patient_id' => $this->patientA->id,
+            'status' => WaitlistStatus::Waiting,
+        ]);
+
+        $this->actingAs($this->secretaria)->post("/waitlist/{$entry->id}/convert", [
+            'scheduled_at' => '2026-12-26 10:00:00',
+            'duration_minutes' => 30,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('appointments', [
+            'patient_id' => $this->patientA->id,
+            'doctor_id' => $this->doctor->id,
+        ]);
+    }
 }

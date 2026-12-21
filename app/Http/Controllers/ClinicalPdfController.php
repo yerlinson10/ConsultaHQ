@@ -7,6 +7,7 @@ use App\Jobs\SendClinicalDocumentEmailJob;
 use App\Models\Consultation;
 use App\Services\GotenbergPdfService;
 use App\Support\ClinicalPdfPayloadBuilder;
+use App\Support\GeneratedDocumentRecorder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,9 +26,18 @@ class ClinicalPdfController extends Controller
         $pdfType = ClinicalPdfType::tryFrom($type);
         abort_if($pdfType === null, 404);
 
-        $viewData = ClinicalPdfPayloadBuilder::build($consultation, $pdfType, $request->query());
+        $query = $request->query();
+        $viewData = ClinicalPdfPayloadBuilder::build($consultation, $pdfType, $query);
         $filename = ClinicalPdfPayloadBuilder::filename($consultation, $pdfType);
         $pdfBytes = $pdfService->renderView($pdfType->viewName(), $viewData);
+
+        GeneratedDocumentRecorder::record(
+            consultation: $consultation,
+            type: $pdfType,
+            pdfBytes: $pdfBytes,
+            generatedByUserId: $request->user()->id,
+            metadata: array_merge($query, ['channel' => $request->boolean('download') ? 'download' : 'preview']),
+        );
 
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 

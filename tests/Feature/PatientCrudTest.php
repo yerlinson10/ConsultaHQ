@@ -111,6 +111,7 @@ class PatientCrudTest extends TestCase
                 'first_name' => $patient->first_name,
                 'last_name' => $patient->last_name,
                 'document_id' => $patient->document_id,
+                'phone' => $patient->phone,
                 'background_notes' => 'Antecedente de hipertensión arterial.',
             ])
             ->assertRedirect();
@@ -133,6 +134,7 @@ class PatientCrudTest extends TestCase
                 'first_name' => 'Jorge Alberto',
                 'last_name' => $patient->last_name,
                 'document_id' => $patient->document_id,
+                'phone' => $patient->phone,
                 'background_notes' => 'Sobrescritura bloqueada',
             ])
             ->assertRedirect();
@@ -187,7 +189,28 @@ class PatientCrudTest extends TestCase
                 'first_name' => 'Otro',
                 'last_name' => 'Paciente',
                 'document_id' => '001-0001112-3',
+                'phone' => '809-555-9999',
             ])
             ->assertSessionHasErrors('document_id');
+    }
+
+    public function test_phone_is_required_when_creating_or_updating_patients(): void
+    {
+        $this->actingAs($this->secretaria)
+            ->post('/patients', [
+                'first_name' => 'Sin',
+                'last_name' => 'Teléfono',
+                'document_id' => '001-3332221-0',
+            ])
+            ->assertSessionHasErrors('phone');
+
+        $this->actingAs($this->secretaria)
+            ->postJson('/patients/quick', [
+                'first_name' => 'Sin',
+                'last_name' => 'Teléfono',
+                'document_id' => '001-3332221-0',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('phone');
     }
 }

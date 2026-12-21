@@ -13,7 +13,7 @@ export function AllergyAlertBanner({ allergies }: AllergyAlertBannerProps) {
         <div
             role="alert"
             aria-live="polite"
-            className="sticky top-16 z-20 rounded-xl border-2 border-red-300 bg-gradient-to-r from-red-50 via-amber-50 to-red-50 p-4 shadow-sm"
+            className="sticky top-0 z-20 rounded-xl border-2 border-red-300 bg-gradient-to-r from-red-50 via-amber-50 to-red-50 p-4 shadow-sm"
         >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">

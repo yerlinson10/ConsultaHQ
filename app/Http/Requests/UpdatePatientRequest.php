@@ -51,7 +51,7 @@ class UpdatePatientRequest extends FormRequest
                 Rule::unique('patients', 'document_id')->ignore($patient?->id),
             ],
             'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:500'],
             'insurance_provider' => ['nullable', 'string', 'max:120'],
@@ -74,6 +74,7 @@ class UpdatePatientRequest extends FormRequest
             'last_name.required' => 'El apellido es obligatorio.',
             'document_id.required' => 'La cédula o documento de identidad es obligatorio.',
             'document_id.unique' => 'Ya existe otro paciente registrado con esta cédula/ID.',
+            'phone.required' => 'El teléfono es obligatorio.',
             'birth_date.before_or_equal' => 'La fecha de nacimiento no puede ser futura.',
             'email.email' => 'Ingresa un correo electrónico válido.',
         ];

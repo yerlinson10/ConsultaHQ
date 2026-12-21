@@ -7,6 +7,7 @@ use App\Mail\ClinicalDocumentMail;
 use App\Models\Consultation;
 use App\Services\GotenbergPdfService;
 use App\Support\ClinicalPdfPayloadBuilder;
+use App\Support\GeneratedDocumentRecorder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
@@ -39,6 +40,17 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
         $filename = ClinicalPdfPayloadBuilder::filename($consultation, $pdfType);
 
         $pdfBytes = $pdfService->renderView($pdfType->viewName(), $viewData);
+
+        GeneratedDocumentRecorder::record(
+            consultation: $consultation,
+            type: $pdfType,
+            pdfBytes: $pdfBytes,
+            generatedByUserId: $consultation->doctor_id,
+            metadata: array_merge($this->payload, [
+                'channel' => 'email',
+                'recipient_email' => $this->recipientEmail,
+            ]),
+        );
 
         Mail::to($this->recipientEmail)->send(new ClinicalDocumentMail(
             documentLabel: $pdfType->label(),

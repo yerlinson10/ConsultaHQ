@@ -3,6 +3,7 @@ import { router, useForm } from '@inertiajs/react';
 import { CalendarPlus, ListPlus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePicker, DateTimePicker } from '@/components/ui/date-picker';
 import {
     Dialog,
     DialogContent,
@@ -165,11 +166,10 @@ export function WaitlistDialog({
                         </div>
                         <div className="space-y-1 sm:col-span-3">
                             <Label htmlFor="wl_date">Fecha preferida</Label>
-                            <Input
+                            <DatePicker
                                 id="wl_date"
-                                type="date"
                                 value={addForm.data.preferred_date}
-                                onChange={(e) => addForm.setData('preferred_date', e.target.value)}
+                                onChange={(value) => addForm.setData('preferred_date', value)}
                             />
                         </div>
                         <div className="space-y-1 sm:col-span-4">
@@ -214,36 +214,36 @@ export function WaitlistDialog({
                                 Cancelar
                             </Button>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            <div className="space-y-1">
-                                <Label htmlFor="conv_doctor">Médico</Label>
-                                <Select
-                                    value={convertForm.data.doctor_id || ''}
-                                    onValueChange={(value) =>
-                                        convertForm.setData('doctor_id', value)
-                                    }
-                                >
-                                    <SelectTrigger id="conv_doctor">
-                                        <SelectValue placeholder="Selecciona un médico..." />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {doctors.map((d) => (
-                                            <SelectItem key={d.id} value={String(d.id)}>
-                                                {d.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                        <div className={`grid gap-3 ${doctors.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                            {doctors.length > 1 && (
+                                <div className="space-y-1">
+                                    <Label htmlFor="conv_doctor">Médico</Label>
+                                    <Select
+                                        value={convertForm.data.doctor_id || ''}
+                                        onValueChange={(value) =>
+                                            convertForm.setData('doctor_id', value)
+                                        }
+                                    >
+                                        <SelectTrigger id="conv_doctor">
+                                            <SelectValue placeholder="Selecciona un médico..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {doctors.map((d) => (
+                                                <SelectItem key={d.id} value={String(d.id)}>
+                                                    {d.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                             <div className="space-y-1">
                                 <Label htmlFor="conv_time">Fecha y hora</Label>
-                                <Input
+                                <DateTimePicker
                                     id="conv_time"
-                                    type="datetime-local"
-                                    required
                                     value={convertForm.data.scheduled_at}
-                                    onChange={(e) =>
-                                        convertForm.setData('scheduled_at', e.target.value)
+                                    onChange={(value) =>
+                                        convertForm.setData('scheduled_at', value)
                                     }
                                 />
                                 {convertForm.errors.scheduled_at && (

@@ -64,7 +64,7 @@ export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
     };
 
     return (
-        <Card className="lg:sticky lg:top-20">
+        <Card className="lg:sticky lg:top-0">
             <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2 text-base">

@@ -7,6 +7,7 @@ use App\Enums\ClinicalPdfType;
 use App\Jobs\SendClinicalDocumentEmailJob;
 use App\Mail\ClinicalDocumentMail;
 use App\Models\Consultation;
+use App\Models\GeneratedDocument;
 use App\Models\Patient;
 use App\Models\User;
 use App\Services\GotenbergPdfService;
@@ -177,6 +178,42 @@ class DoctorSettingsAndPdfTest extends TestCase
         $this->actingAs($this->secretaria)
             ->get("/consultations/{$this->consultation->id}/pdf/prescription")
             ->assertForbidden();
+
+        // All 4 generated PDFs were persisted on the patient record
+        $this->assertSame(4, GeneratedDocument::query()->where('patient_id', $this->patient->id)->count());
+
+        $savedCert = GeneratedDocument::query()
+            ->where('patient_id', $this->patient->id)
+            ->where('type', ClinicalPdfType::MedicalCertificate->value)
+            ->firstOrFail();
+
+        Storage::disk('local')->assertExists($savedCert->file_path);
+        $this->assertSame(5, $savedCert->metadata['rest_days']);
+
+        // Doctor can preview, download, and delete saved emitted document
+        $this->actingAs($this->doctor)
+            ->get(route('patients.generated-documents.preview', [$this->patient, $savedCert]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->actingAs($this->doctor)
+            ->get(route('patients.generated-documents.download', [$this->patient, $savedCert]))
+            ->assertOk();
+
+        // Secretaria is strictly blocked from saved emitted documents
+        $this->actingAs($this->secretaria)
+            ->get(route('patients.generated-documents.preview', [$this->patient, $savedCert]))
+            ->assertForbidden();
+        $this->actingAs($this->secretaria)
+            ->delete(route('patients.generated-documents.destroy', [$this->patient, $savedCert]))
+            ->assertForbidden();
+
+        $this->actingAs($this->doctor)
+            ->delete(route('patients.generated-documents.destroy', [$this->patient, $savedCert]))
+            ->assertRedirect();
+
+        Storage::disk('local')->assertMissing($savedCert->file_path);
+        $this->assertDatabaseMissing('generated_documents', ['id' => $savedCert->id]);
     }
 
     public function test_email_delivery_dispatches_job_and_sends_pdf_attachment(): void

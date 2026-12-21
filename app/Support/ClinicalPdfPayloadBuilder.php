@@ -63,6 +63,7 @@ class ClinicalPdfPayloadBuilder
         return [
             'documentTitle' => $type->label(),
             'issuedAt' => now()->format('d/m/Y'),
+            'validUntil' => now()->addDays(30)->format('d/m/Y'),
             'doctor' => [
                 'name' => $doctor?->name ?? 'Médico',
                 'email' => $doctor?->email,
@@ -77,6 +78,8 @@ class ClinicalPdfPayloadBuilder
             'patient' => [
                 'full_name' => $patient?->full_name ?? 'Paciente',
                 'document_id' => $patient?->document_id,
+                'birth_date' => $patient?->birth_date?->format('d/m/Y'),
+                'age' => $patient?->birth_date ? $patient->birth_date->age.' años' : null,
                 'phone' => $patient?->phone,
                 'email' => $patient?->email,
                 'allergies' => $patient?->allergies ?? [],

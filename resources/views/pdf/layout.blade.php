@@ -4,270 +4,293 @@
     <meta charset="UTF-8">
     <title>{{ $documentTitle }} — {{ $patient['full_name'] }}</title>
     <style>
+        :root {
+            --ink: #111827;
+            --ink-soft: #4b5563;
+            --ink-muted: #6b7280;
+            --accent: #0f3d56;
+            --hairline: #d1d5db;
+            --surface: #f8fafc;
+            --font-serif: Georgia, "Times New Roman", serif;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
         @page {
             size: letter;
-            margin: 12mm 14mm 14mm 14mm;
+            margin: 18mm 20mm 16mm 20mm;
         }
         * {
             box-sizing: border-box;
         }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            color: #0f172a;
-            font-size: 11.5px;
-            line-height: 1.45;
+            font-family: var(--font-sans);
+            color: var(--ink);
+            font-size: 11px;
+            line-height: 1.55;
             margin: 0;
             padding: 0;
             background: #ffffff;
         }
-        .page {
+        .sheet {
             display: flex;
             flex-direction: column;
-            min-height: 248mm;
+            min-height: 242mm;
         }
-        .header {
+        /* Single calm divider under the letterhead */
+        .letterhead {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            border-bottom: 2.5px solid #0f766e;
-            padding-bottom: 10px;
-            margin-bottom: 14px;
+            gap: 24px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--hairline);
+            margin-bottom: 24px;
         }
-        .clinic-name {
+        .brand-clinic {
+            font-family: var(--font-serif);
             font-size: 18px;
             font-weight: 700;
-            color: #0f766e;
-            margin: 0 0 2px 0;
+            color: var(--accent);
+            margin: 0 0 4px 0;
+            line-height: 1.2;
         }
-        .doctor-meta {
-            font-size: 11px;
-            color: #334155;
-            margin: 0;
-        }
-        .header-right {
-            text-align: right;
-            font-size: 10.5px;
-            color: #475569;
-            max-width: 240px;
-        }
-        .doc-badge {
-            display: inline-block;
-            background: #f0fdfa;
-            border: 1px solid #99f6e4;
-            color: #0f766e;
-            font-size: 10px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            padding: 4px 10px;
-            border-radius: 4px;
-            margin-bottom: 10px;
-        }
-        .patient-box {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px 20px;
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 10px 14px;
-            margin-bottom: 16px;
-        }
-        .patient-field {
-            min-width: 140px;
-        }
-        .patient-label {
-            font-size: 9px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748b;
-            margin: 0 0 1px 0;
-        }
-        .patient-value {
+        .brand-doctor {
             font-size: 11.5px;
             font-weight: 600;
-            color: #0f172a;
+            color: var(--ink);
             margin: 0;
+        }
+        .brand-credential {
+            font-size: 10px;
+            color: var(--ink-muted);
+            margin: 2px 0 0 0;
+        }
+        .letterhead-contact {
+            text-align: right;
+            font-size: 9.5px;
+            line-height: 1.55;
+            color: var(--ink-muted);
+            max-width: 220px;
+        }
+        .doc-title-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 16px;
+        }
+        .doc-title {
+            font-family: var(--font-serif);
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--ink);
+            margin: 0;
+        }
+        .doc-date {
+            font-size: 10.5px;
+            color: var(--ink-soft);
+            font-variant-numeric: tabular-nums;
+        }
+        /* Airy patient strip — whitespace instead of borders */
+        .patient-strip {
+            display: table;
+            width: 100%;
+            background: var(--surface);
+            padding: 12px 16px;
+            margin-bottom: 24px;
+        }
+        .patient-cell {
+            display: table-cell;
+            vertical-align: top;
+            padding-right: 16px;
+        }
+        .patient-cell:last-child {
+            padding-right: 0;
+        }
+        .label {
+            font-size: 8.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--ink-muted);
+            margin: 0 0 3px 0;
+        }
+        .value {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--ink);
+            margin: 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .allergy-note {
+            margin: -14px 0 22px 0;
+            padding: 0 2px;
+            font-size: 10px;
+            color: #991b1b;
         }
         .content {
             flex: 1;
         }
-        .section-title {
-            font-size: 11px;
+        .heading {
+            font-size: 9px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #0f766e;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 4px;
-            margin: 14px 0 8px 0;
+            letter-spacing: 0.09em;
+            color: var(--accent);
+            margin: 22px 0 8px 0;
         }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 6px;
+        .heading:first-child {
+            margin-top: 0;
         }
-        th {
-            background: #f1f5f9;
-            color: #334155;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            text-align: left;
-            padding: 7px 8px;
-            border-bottom: 1.5px solid #cbd5e1;
-        }
-        td {
-            padding: 8px;
-            border-bottom: 1px solid #e2e8f0;
-            vertical-align: top;
-            font-size: 11px;
-        }
-        .notes-box {
-            margin-top: 14px;
-            padding: 10px 12px;
-            border-left: 3px solid #0f766e;
-            background: #f8fafc;
-            border-radius: 0 4px 4px 0;
+        .body-text {
+            margin: 0;
+            font-size: 11.5px;
+            line-height: 1.6;
+            color: var(--ink);
             white-space: pre-wrap;
         }
-        .footer {
-            margin-top: 24px;
-            padding-top: 12px;
-            border-top: 1px solid #cbd5e1;
+        .body-muted {
+            margin: 0;
+            font-size: 11px;
+            line-height: 1.6;
+            color: var(--ink-soft);
+            white-space: pre-wrap;
+        }
+        /* Footer — only the two traditional signature lines */
+        .signature-footer {
+            margin-top: 36px;
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
+            gap: 32px;
             page-break-inside: avoid;
         }
-        .footer-left {
-            font-size: 9.5px;
-            color: #64748b;
-            max-width: 280px;
-        }
-        .signature-block {
+        .footer-date {
+            width: 170px;
             text-align: center;
-            min-width: 240px;
         }
-        .signature-assets {
+        .footer-date-text {
+            font-size: 11px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            padding-bottom: 6px;
+        }
+        .sig-block {
+            width: 240px;
+            text-align: center;
+        }
+        .sig-assets {
             display: flex;
             align-items: flex-end;
             justify-content: center;
-            gap: 12px;
-            min-height: 62px;
+            gap: 14px;
+            min-height: 54px;
             margin-bottom: 4px;
         }
-        .signature-assets img.sig {
-            max-height: 58px;
-            max-width: 150px;
+        .sig-assets img.sig {
+            max-height: 52px;
+            max-width: 140px;
             object-fit: contain;
         }
-        .signature-assets img.stamp {
-            max-height: 62px;
-            max-width: 90px;
+        .sig-assets img.stamp {
+            max-height: 56px;
+            max-width: 88px;
             object-fit: contain;
             opacity: 0.9;
         }
-        .signature-line {
-            border-top: 1px solid #334155;
-            padding-top: 4px;
-            font-size: 10.5px;
-            font-weight: 600;
-            color: #0f172a;
-        }
-        .signature-sub {
+        .sig-line {
+            border-top: 0.75px solid var(--ink);
+            padding-top: 5px;
             font-size: 9.5px;
-            color: #475569;
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .sig-sub {
+            font-size: 8.5px;
+            color: var(--ink-muted);
+            margin-top: 2px;
+        }
+        .colophon {
+            margin-top: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 8.5px;
+            color: var(--ink-muted);
         }
     </style>
 </head>
 <body>
-    <div class="page">
-        <header class="header">
+    <div class="sheet">
+        <header class="letterhead">
             <div>
-                <h1 class="clinic-name">{{ $doctor['clinic_name'] ?: 'ConsultaHQ — Consultorio Médico' }}</h1>
-                <p class="doctor-meta">
-                    <strong>{{ $doctor['name'] }}</strong>
-                    @if (!empty($doctor['specialty']))
-                        · {{ $doctor['specialty'] }}
-                    @endif
+                <h1 class="brand-clinic">{{ $doctor['clinic_name'] ?: 'Consultorio Médico' }}</h1>
+                <p class="brand-doctor">{{ $doctor['name'] }}</p>
+                <p class="brand-credential">
+                    @if (!empty($doctor['specialty'])){{ $doctor['specialty'] }}@endif
+                    @if (!empty($doctor['specialty']) && !empty($doctor['license_number'])) · @endif
+                    @if (!empty($doctor['license_number']))Exequátur {{ $doctor['license_number'] }}@endif
                 </p>
-                @if (!empty($doctor['license_number']))
-                    <p class="doctor-meta">Exequátur / Licencia: <strong>{{ $doctor['license_number'] }}</strong></p>
-                @endif
             </div>
-            <div class="header-right">
-                @if (!empty($doctor['clinic_address']))
-                    <div>{{ $doctor['clinic_address'] }}</div>
-                @endif
-                @if (!empty($doctor['clinic_phone']))
-                    <div>Tel: {{ $doctor['clinic_phone'] }}</div>
-                @endif
-                @if (!empty($doctor['email']))
-                    <div>{{ $doctor['email'] }}</div>
-                @endif
+            <div class="letterhead-contact">
+                @if (!empty($doctor['clinic_address']))<div>{{ $doctor['clinic_address'] }}</div>@endif
+                @if (!empty($doctor['clinic_phone']))<div>Tel. {{ $doctor['clinic_phone'] }}</div>@endif
+                @if (!empty($doctor['email']))<div>{{ $doctor['email'] }}</div>@endif
             </div>
         </header>
 
-        <div>
-            <span class="doc-badge">{{ $documentTitle }}</span>
+        <div class="doc-title-row">
+            <h2 class="doc-title">{{ $documentTitle }}</h2>
+            <span class="doc-date">{{ $issuedAt }}</span>
         </div>
 
-        <section class="patient-box">
-            <div class="patient-field" style="flex: 1.5;">
-                <p class="patient-label">Paciente</p>
-                <p class="patient-value">{{ $patient['full_name'] }}</p>
+        <section class="patient-strip">
+            <div class="patient-cell" style="width: 44%;">
+                <p class="label">Paciente</p>
+                <p class="value">{{ $patient['full_name'] }}</p>
             </div>
-            <div class="patient-field">
-                <p class="patient-label">Cédula / ID</p>
-                <p class="patient-value">{{ $patient['document_id'] ?: '—' }}</p>
+            <div class="patient-cell" style="width: 14%;">
+                <p class="label">Edad</p>
+                <p class="value">{{ $patient['age'] ?? '—' }}</p>
             </div>
-            <div class="patient-field">
-                <p class="patient-label">Teléfono</p>
-                <p class="patient-value">{{ $patient['phone'] ?: '—' }}</p>
+            <div class="patient-cell" style="width: 24%;">
+                <p class="label">Cédula / ID</p>
+                <p class="value">{{ $patient['document_id'] ?: '—' }}</p>
             </div>
-            <div class="patient-field">
-                <p class="patient-label">Fecha de emisión</p>
-                <p class="patient-value">{{ $issuedAt }}</p>
+            <div class="patient-cell" style="width: 18%;">
+                <p class="label">Teléfono</p>
+                <p class="value">{{ $patient['phone'] ?: '—' }}</p>
             </div>
-            @if (!empty($patient['allergies']))
-                <div class="patient-field" style="flex-basis: 100%; border-top: 1px solid #fecaca; padding-top: 6px; margin-top: 2px;">
-                    <p class="patient-label" style="color: #b91c1c;">Alergias críticas</p>
-                    <p class="patient-value" style="color: #991b1b;">{{ implode(', ', $patient['allergies']) }}</p>
-                </div>
-            @endif
         </section>
+
+        @yield('allergy_strip')
 
         <main class="content">
             @yield('content')
         </main>
 
-        <footer class="footer">
-            <div class="footer-left">
-                Documento médico confidencial generado el {{ $issuedAt }}.<br>
-                Válido únicamente con firma y sello del profesional tratante.
+        <footer class="signature-footer">
+            <div class="footer-date">
+                <div class="footer-date-text">{{ $issuedAt }}</div>
+                <div class="sig-line">Fecha de la indicación</div>
             </div>
-            <div class="signature-block">
-                <div class="signature-assets">
+            <div class="sig-block">
+                <div class="sig-assets">
                     @if (!empty($doctor['signature_data_uri']))
-                        <img class="sig" src="{{ $doctor['signature_data_uri'] }}" alt="Firma digital">
+                        <img class="sig" src="{{ $doctor['signature_data_uri'] }}" alt="Firma del médico">
                     @endif
                     @if (!empty($doctor['stamp_data_uri']))
-                        <img class="stamp" src="{{ $doctor['stamp_data_uri'] }}" alt="Sello médico">
+                        <img class="stamp" src="{{ $doctor['stamp_data_uri'] }}" alt="Sello del médico">
                     @endif
                 </div>
-                <div class="signature-line">{{ $doctor['name'] }}</div>
-                <div class="signature-sub">
-                    @if (!empty($doctor['specialty']))
-                        {{ $doctor['specialty'] }}
-                    @endif
-                    @if (!empty($doctor['license_number']))
-                        · Exeq. {{ $doctor['license_number'] }}
-                    @endif
+                <div class="sig-line">Firma y sello del médico</div>
+                <div class="sig-sub">
+                    {{ $doctor['name'] }}@if (!empty($doctor['license_number'])) · Exeq. {{ $doctor['license_number'] }}@endif
                 </div>
             </div>
         </footer>
+
+        <div class="colophon">
+            <span>@yield('validity_note', 'Documento médico confidencial')</span>
+            <span>Válido con firma y sello del profesional tratante</span>
+        </div>
     </div>
 </body>
 </html>

@@ -3,6 +3,7 @@ import {
     ClipboardList,
     Download,
     Eye,
+    FileCheck2,
     FileImage,
     FileText,
     Pill,
@@ -19,11 +20,16 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { ConsultationTimelineItem, PatientDocumentItem } from '@/types';
+import type {
+    ConsultationTimelineItem,
+    GeneratedDocumentItem,
+    PatientDocumentItem,
+} from '@/types';
 
 interface ClinicalTimelinePanelProps {
     consultations: ConsultationTimelineItem[];
     documents: PatientDocumentItem[];
+    generatedDocuments: GeneratedDocumentItem[];
     backgroundNotes: string | null;
 }
 
@@ -38,9 +44,16 @@ function isPdfMime(mime: string): boolean {
 export function ClinicalTimelinePanel({
     consultations,
     documents,
+    generatedDocuments,
     backgroundNotes,
 }: ClinicalTimelinePanelProps) {
-    const [previewDoc, setPreviewDoc] = useState<PatientDocumentItem | null>(null);
+    const [previewDoc, setPreviewDoc] = useState<{
+        title: string;
+        subtitle: string;
+        mime_type: string;
+        preview_url: string;
+        download_url: string;
+    } | null>(null);
 
     const renderConsultationCard = (item: ConsultationTimelineItem) => (
         <div
@@ -141,7 +154,15 @@ export function ClinicalTimelinePanel({
                 size="sm"
                 variant="outline"
                 className="h-7 shrink-0 px-2 text-xs"
-                onClick={() => setPreviewDoc(doc)}
+                onClick={() =>
+                    setPreviewDoc({
+                        title: doc.title,
+                        subtitle: doc.category_label,
+                        mime_type: doc.mime_type,
+                        preview_url: doc.preview_url,
+                        download_url: doc.download_url,
+                    })
+                }
             >
                 <Eye className="h-3.5 w-3.5" />
                 Ver
@@ -149,9 +170,55 @@ export function ClinicalTimelinePanel({
         </div>
     );
 
+    const renderGeneratedCard = (doc: GeneratedDocumentItem) => (
+        <div
+            key={`gen-${doc.id}`}
+            className="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/40 p-3"
+        >
+            <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-teal-100 text-primary">
+                    <FileCheck2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">{doc.title}</p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                        <Badge variant="outline" className="border-teal-200 bg-white px-1.5 py-0 text-[10px] text-teal-800">
+                            {doc.type_label}
+                        </Badge>
+                        {doc.emitted_at && (
+                            <span className="text-[10px] text-muted-foreground">
+                                {new Date(doc.emitted_at).toLocaleDateString('es-ES')}
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </div>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 shrink-0 px-2 text-xs"
+                onClick={() =>
+                    setPreviewDoc({
+                        title: doc.title,
+                        subtitle: doc.type_label,
+                        mime_type: 'application/pdf',
+                        preview_url: doc.preview_url,
+                        download_url: doc.download_url,
+                    })
+                }
+            >
+                <Eye className="h-3.5 w-3.5" />
+                Ver
+            </Button>
+        </div>
+    );
+
+    const totalDocs = documents.length + generatedDocuments.length;
+
     return (
         <>
-            <Card className="flex flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]">
+            <Card className="flex flex-col md:sticky md:top-0 md:max-h-[calc(100vh-7rem)]">
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base">Línea de tiempo clínica</CardTitle>
                     <CardDescription>
@@ -179,18 +246,19 @@ export function ClinicalTimelinePanel({
                                 Consultas ({consultations.length})
                             </TabsTrigger>
                             <TabsTrigger value="documents" className="text-xs">
-                                Docs ({documents.length})
+                                Docs ({totalDocs})
                             </TabsTrigger>
                         </TabsList>
 
                         <TabsContent value="all" className="space-y-3">
-                            {consultations.length === 0 && documents.length === 0 ? (
+                            {consultations.length === 0 && totalDocs === 0 ? (
                                 <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
                                     Primera consulta registrada para este paciente.
                                 </p>
                             ) : (
                                 <>
                                     {consultations.map(renderConsultationCard)}
+                                    {generatedDocuments.map(renderGeneratedCard)}
                                     {documents.map(renderDocumentCard)}
                                 </>
                             )}
@@ -207,12 +275,15 @@ export function ClinicalTimelinePanel({
                         </TabsContent>
 
                         <TabsContent value="documents" className="space-y-2">
-                            {documents.length === 0 ? (
+                            {totalDocs === 0 ? (
                                 <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-                                    Sin documentos externos cargados.
+                                    Sin documentos emitidos ni externos.
                                 </p>
                             ) : (
-                                documents.map(renderDocumentCard)
+                                <>
+                                    {generatedDocuments.map(renderGeneratedCard)}
+                                    {documents.map(renderDocumentCard)}
+                                </>
                             )}
                         </TabsContent>
                     </Tabs>
@@ -225,7 +296,7 @@ export function ClinicalTimelinePanel({
                         <>
                             <DialogHeader>
                                 <DialogTitle>{previewDoc.title}</DialogTitle>
-                                <DialogDescription>{previewDoc.category_label}</DialogDescription>
+                                <DialogDescription>{previewDoc.subtitle}</DialogDescription>
                             </DialogHeader>
                             <div className="overflow-hidden rounded-lg border border-border bg-slate-100">
                                 {isImageMime(previewDoc.mime_type) ? (

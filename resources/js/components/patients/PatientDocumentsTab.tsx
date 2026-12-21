@@ -127,7 +127,7 @@ export function PatientDocumentsTab({
                     <div>
                         <CardTitle>Documentos externos</CardTitle>
                         <CardDescription>
-                            Archivos almacenados en Storage privado (PDF e imágenes, incluyendo reportes de Green Cube).
+                            Archivos privados (PDF e imágenes, incluyendo reportes de Green Cube).
                         </CardDescription>
                     </div>
                     <Button

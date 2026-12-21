@@ -125,11 +125,11 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
 
     return (
         <TooltipProvider delayDuration={150}>
-            <div className="flex min-h-screen bg-background text-foreground">
+            <div className="flex h-screen overflow-hidden bg-background text-foreground">
                 {/* Desktop Sidebar */}
                 <aside
                     className={cn(
-                        'hidden lg:flex lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:transition-[width] lg:duration-200',
+                        'hidden lg:flex lg:h-full lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:transition-[width] lg:duration-200',
                         collapsed ? 'lg:w-[72px]' : 'lg:w-64',
                     )}
                 >
@@ -188,8 +188,8 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                 </aside>
 
                 {/* Main Content */}
-                <div className="flex min-w-0 flex-1 flex-col">
-                    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
                         <div className="flex min-w-0 items-center gap-3">
                             {/* Mobile Drawer Trigger */}
                             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -248,9 +248,11 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                         )}
                     </header>
 
-                    <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
-                        {children}
-                    </main>
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                        <main className="w-full p-4 sm:p-6">
+                            {children}
+                        </main>
+                    </div>
                 </div>
             </div>
         </TooltipProvider>

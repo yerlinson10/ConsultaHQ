@@ -21,6 +21,7 @@ import type {
     ActiveConsultationData,
     ConsultationTimelineItem,
     DoctorClinicInfo,
+    GeneratedDocumentItem,
     MedicalTemplateItem,
     PatientDocumentItem,
     PrescriptionItemDraft,
@@ -41,6 +42,7 @@ interface WorkspaceProps {
     consultation: ActiveConsultationData | null;
     timelineConsultations: ConsultationTimelineItem[];
     timelineDocuments: PatientDocumentItem[];
+    timelineGeneratedDocuments: GeneratedDocumentItem[];
     noteTemplates: MedicalTemplateItem[];
     prescriptionTemplates: MedicalTemplateItem[];
     hasPreviousPrescription: boolean;
@@ -53,6 +55,7 @@ export default function ConsultationWorkspace({
     consultation,
     timelineConsultations,
     timelineDocuments,
+    timelineGeneratedDocuments,
     noteTemplates,
     prescriptionTemplates,
     hasPreviousPrescription,
@@ -166,18 +169,9 @@ export default function ConsultationWorkspace({
                 )}
 
                 {/* Layout de 2 columnas */}
-                <div className="grid gap-5 lg:grid-cols-12">
-                    {/* Columna izquierda: Línea de tiempo clínica */}
-                    <div className="lg:col-span-4">
-                        <ClinicalTimelinePanel
-                            consultations={timelineConsultations}
-                            documents={timelineDocuments}
-                            backgroundNotes={patient.background_notes}
-                        />
-                    </div>
-
-                    {/* Columna derecha: Formulario de consulta activa + recetario + PDF */}
-                    <div className="space-y-4 lg:col-span-8">
+                <div className="grid gap-5 md:grid-cols-12">
+                    {/* Columna izquierda: Formulario de consulta activa + recetario + PDF */}
+                    <div className="min-w-0 space-y-4 md:col-span-8">
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <Card>
                             <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
@@ -187,7 +181,7 @@ export default function ConsultationWorkspace({
                                         {isEditing ? 'Editar consulta activa' : 'Nueva consulta clínica'}
                                     </CardTitle>
                                     <CardDescription>
-                                        Información médica confidencial protegida por Policy.
+                                        Información médica confidencial.
                                     </CardDescription>
                                 </div>
 
@@ -301,6 +295,16 @@ export default function ConsultationWorkspace({
                             consultationId={consultation?.id ?? null}
                             patient={patient}
                             doctorClinic={doctorClinic}
+                        />
+                    </div>
+
+                    {/* Columna derecha: Línea de tiempo clínica */}
+                    <div className="min-w-0 md:col-span-4">
+                        <ClinicalTimelinePanel
+                            consultations={timelineConsultations}
+                            documents={timelineDocuments}
+                            generatedDocuments={timelineGeneratedDocuments}
+                            backgroundNotes={patient.background_notes}
                         />
                     </div>
                 </div>

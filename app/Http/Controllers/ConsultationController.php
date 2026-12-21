@@ -7,6 +7,7 @@ use App\Enums\MedicalTemplateType;
 use App\Http\Requests\SaveConsultationRequest;
 use App\Models\Appointment;
 use App\Models\Consultation;
+use App\Models\GeneratedDocument;
 use App\Models\MedicalTemplate;
 use App\Models\Patient;
 use App\Models\PatientDocument;
@@ -305,6 +306,25 @@ class ConsultationController extends Controller
             ->when($activeConsultation, fn ($q) => $q->where('consultation_id', '!=', $activeConsultation->id))
             ->exists();
 
+        $generatedDocuments = $patient->generatedDocuments()
+            ->with('generator:id,name')
+            ->latest('emitted_at')
+            ->latest('id')
+            ->get()
+            ->map(fn (GeneratedDocument $doc) => [
+                'id' => $doc->id,
+                'consultation_id' => $doc->consultation_id,
+                'type' => $doc->type->value,
+                'type_label' => $doc->type->label(),
+                'title' => $doc->title,
+                'file_size' => $doc->file_size,
+                'metadata' => $doc->metadata ?? [],
+                'generator_name' => $doc->generator?->name ?? '—',
+                'emitted_at' => $doc->emitted_at?->toIso8601String(),
+                'preview_url' => route('patients.generated-documents.preview', [$patient, $doc]),
+                'download_url' => route('patients.generated-documents.download', [$patient, $doc]),
+            ]);
+
         return Inertia::render('Consultations/Workspace', [
             'patient' => [
                 'id' => $patient->id,
@@ -348,6 +368,7 @@ class ConsultationController extends Controller
             ] : null,
             'timelineConsultations' => $pastConsultations,
             'timelineDocuments' => $documents,
+            'timelineGeneratedDocuments' => $generatedDocuments,
             'noteTemplates' => $templates->whereIn('type', [
                 MedicalTemplateType::ConsultationNote->value,
                 MedicalTemplateType::LabOrder->value,

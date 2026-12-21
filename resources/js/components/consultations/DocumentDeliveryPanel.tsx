@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     Download,
     FileCheck2,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import {
     Dialog,
     DialogContent,
@@ -186,6 +187,12 @@ export function DocumentDeliveryPanel({
         setEmailModalOpen(true);
     };
 
+    const scheduleTimelineRefresh = () => {
+        window.setTimeout(() => {
+            router.reload({ only: ['timelineGeneratedDocuments'] });
+        }, 1200);
+    };
+
     const handleSendEmail = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!consultationId) return;
@@ -201,7 +208,7 @@ export function DocumentDeliveryPanel({
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                     <FileCheck2 className="h-4 w-4 text-primary" />
-                    Generar y compartir documentos (PDF / Gotenberg)
+                    Generar y compartir documentos (PDF)
                 </CardTitle>
                 <CardDescription>
                     Emite PDFs con tu encabezado, firma y sello; descárgalos o envíalos por correo o WhatsApp.
@@ -289,11 +296,11 @@ export function DocumentDeliveryPanel({
                                     <Label htmlFor="start_date" className="text-xs">
                                         Fecha de inicio
                                     </Label>
-                                    <Input
+                                    <DatePicker
                                         id="start_date"
-                                        type="date"
                                         value={startDate}
-                                        onChange={(e) => setStartDate(e.target.value)}
+                                        onChange={setStartDate}
+                                        clearable={false}
                                     />
                                 </div>
                                 <div className="space-y-1 sm:col-span-2">
@@ -359,14 +366,19 @@ export function DocumentDeliveryPanel({
                         {/* Delivery Buttons */}
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                             <Button asChild size="sm">
-                                <a href={previewUrl} target="_blank" rel="noopener noreferrer">
+                                <a
+                                    href={previewUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={scheduleTimelineRefresh}
+                                >
                                     <Printer className="h-4 w-4" />
                                     Imprimir / Ver PDF
                                 </a>
                             </Button>
 
                             <Button asChild size="sm" variant="outline">
-                                <a href={downloadUrl}>
+                                <a href={downloadUrl} onClick={scheduleTimelineRefresh}>
                                     <Download className="h-4 w-4" />
                                     Descargar PDF
                                 </a>
@@ -399,7 +411,7 @@ export function DocumentDeliveryPanel({
                     <DialogHeader>
                         <DialogTitle>Enviar documento por correo</DialogTitle>
                         <DialogDescription>
-                            El PDF se generará y enviará en segundo plano mediante la cola Valkey/Redis.
+                            El PDF se generará y enviará automáticamente en segundo plano.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSendEmail} className="space-y-4">

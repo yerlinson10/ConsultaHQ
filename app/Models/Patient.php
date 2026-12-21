@@ -73,6 +73,11 @@ class Patient extends Model
         return $this->hasMany(PatientDocument::class);
     }
 
+    public function generatedDocuments(): HasMany
+    {
+        return $this->hasMany(GeneratedDocument::class);
+    }
+
     public function waitlistEntries(): HasMany
     {
         return $this->hasMany(WaitlistEntry::class);

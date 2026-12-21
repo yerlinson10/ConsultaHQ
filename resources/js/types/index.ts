@@ -250,3 +250,17 @@ export interface DoctorClinicInfo {
     clinic_name: string;
     specialty: string | null;
 }
+
+export interface GeneratedDocumentItem {
+    id: number;
+    consultation_id: number | null;
+    type: 'prescription' | 'lab_order' | 'medical_certificate' | 'referral';
+    type_label: string;
+    title: string;
+    file_size: number;
+    metadata: Record<string, unknown>;
+    generator_name: string;
+    emitted_at: string | null;
+    preview_url: string;
+    download_url: string;
+}

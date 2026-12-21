@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/AppLayout';
+import { PHONE_MAX_LENGTH, formatPhone } from '@/lib/formatters';
 import type { SharedPageProps } from '@/types';
 
 interface AuditLogItem {
@@ -62,7 +63,7 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
     }>({
         clinic_name: doctorProfile.clinic_name,
         clinic_address: doctorProfile.clinic_address,
-        clinic_phone: doctorProfile.clinic_phone,
+        clinic_phone: formatPhone(doctorProfile.clinic_phone),
         specialty: doctorProfile.specialty,
         license_number: doctorProfile.license_number,
         signature: null,
@@ -121,7 +122,7 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
                             <CardHeader>
                                 <CardTitle>Datos del consultorio y profesional</CardTitle>
                                 <CardDescription>
-                                    Estos datos, junto con tu firma digital y sello, aparecerán en todos los PDFs generados con Gotenberg.
+                                    Estos datos, junto con tu firma digital y sello, aparecerán en todos los documentos PDF generados.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
@@ -140,9 +141,14 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
                                             <Label htmlFor="clinic_phone">Teléfono del consultorio</Label>
                                             <Input
                                                 id="clinic_phone"
+                                                type="tel"
+                                                inputMode="numeric"
+                                                maxLength={PHONE_MAX_LENGTH}
                                                 value={data.clinic_phone}
-                                                onChange={(e) => setData('clinic_phone', e.target.value)}
-                                                placeholder="Ej. 809-555-0100"
+                                                onChange={(e) =>
+                                                    setData('clinic_phone', formatPhone(e.target.value))
+                                                }
+                                                placeholder="809-555-0100"
                                             />
                                         </div>
                                         <div className="space-y-1.5 sm:col-span-2">
@@ -303,7 +309,7 @@ export default function Settings({ doctorProfile, recentLogs }: SettingsProps) {
                                             Sin eventos de auditoría todavía
                                         </p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            Cada alta, edición o eliminación quedará registrada en audit_logs.
+                                            Cada alta, edición o eliminación quedará registrada en el historial de auditoría.
                                         </p>
                                     </div>
                                 ) : (

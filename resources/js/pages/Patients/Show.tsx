@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     Calendar,
+    FileCheck2,
     FileText,
     Mail,
     MapPin,
@@ -15,6 +16,7 @@ import {
     UserRoundPlus,
 } from 'lucide-react';
 import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
+import { GeneratedDocumentsTab } from '@/components/patients/GeneratedDocumentsTab';
 import { PatientDocumentsTab } from '@/components/patients/PatientDocumentsTab';
 import { PatientFormDialog } from '@/components/patients/PatientFormDialog';
 import { Button } from '@/components/ui/button';
@@ -23,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/AppLayout';
 import type {
     DocumentCategoryOption,
+    GeneratedDocumentItem,
     PatientDetail,
     PatientDocumentItem,
     SharedPageProps,
@@ -31,6 +34,7 @@ import type {
 interface PatientShowProps {
     patient: PatientDetail;
     documents: PatientDocumentItem[];
+    generatedDocuments: GeneratedDocumentItem[];
     documentCategories: DocumentCategoryOption[];
     can: {
         update: boolean;
@@ -55,6 +59,7 @@ function InfoRow({ label, value, icon: Icon }: { label: string; value: string | 
 export default function PatientsShow({
     patient,
     documents,
+    generatedDocuments,
     documentCategories,
     can,
 }: PatientShowProps) {
@@ -133,6 +138,12 @@ export default function PatientsShow({
                             <FileText className="h-4 w-4" />
                             Documentos externos ({documents.length})
                         </TabsTrigger>
+                        {can.view_clinical && (
+                            <TabsTrigger value="emitted">
+                                <FileCheck2 className="h-4 w-4" />
+                                Documentos emitidos ({generatedDocuments.length})
+                            </TabsTrigger>
+                        )}
                     </TabsList>
 
                     <TabsContent value="general" className="space-y-4">
@@ -229,6 +240,14 @@ export default function PatientsShow({
                             canMarkSensitive={can.mark_sensitive}
                         />
                     </TabsContent>
+                    {can.view_clinical && (
+                        <TabsContent value="emitted">
+                            <GeneratedDocumentsTab
+                                patientId={patient.id}
+                                documents={generatedDocuments}
+                            />
+                        </TabsContent>
+                    )}
                 </Tabs>
             </div>
 

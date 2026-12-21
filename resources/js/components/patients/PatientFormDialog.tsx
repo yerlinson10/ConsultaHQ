@@ -2,6 +2,13 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useForm } from '@inertiajs/react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import {
+    CEDULA_MAX_LENGTH,
+    PHONE_MAX_LENGTH,
+    formatCedula,
+    formatPhone,
+} from '@/lib/formatters';
 import {
     Dialog,
     DialogContent,
@@ -42,15 +49,15 @@ function buildInitialData(patient?: PatientDetail | null): PatientFormData {
     return {
         first_name: patient?.first_name ?? '',
         last_name: patient?.last_name ?? '',
-        document_id: patient?.document_id ?? '',
+        document_id: formatCedula(patient?.document_id ?? ''),
         birth_date: patient?.birth_date ?? '',
-        phone: patient?.phone ?? '',
+        phone: formatPhone(patient?.phone ?? ''),
         email: patient?.email ?? '',
         address: patient?.address ?? '',
         insurance_provider: patient?.insurance_provider ?? '',
         insurance_number: patient?.insurance_number ?? '',
         emergency_contact_name: patient?.emergency_contact_name ?? '',
-        emergency_contact_phone: patient?.emergency_contact_phone ?? '',
+        emergency_contact_phone: formatPhone(patient?.emergency_contact_phone ?? ''),
         allergies: patient?.allergies ?? [],
         background_notes: patient?.background_notes ?? '',
     };
@@ -166,9 +173,11 @@ export function PatientFormDialog({
                             <Input
                                 id="document_id"
                                 required
+                                inputMode="numeric"
+                                maxLength={CEDULA_MAX_LENGTH}
                                 value={data.document_id}
-                                onChange={(e) => setData('document_id', e.target.value)}
-                                placeholder="Ej. 001-1234567-8"
+                                onChange={(e) => setData('document_id', formatCedula(e.target.value))}
+                                placeholder="001-1234567-8"
                             />
                             {errors.document_id && (
                                 <p className="text-xs text-destructive">{errors.document_id}</p>
@@ -176,11 +185,12 @@ export function PatientFormDialog({
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="birth_date">Fecha de nacimiento</Label>
-                            <Input
+                            <DatePicker
                                 id="birth_date"
-                                type="date"
                                 value={data.birth_date}
-                                onChange={(e) => setData('birth_date', e.target.value)}
+                                onChange={(value) => setData('birth_date', value)}
+                                disableFuture
+                                placeholder="Seleccionar fecha..."
                             />
                             {errors.birth_date && (
                                 <p className="text-xs text-destructive">{errors.birth_date}</p>
@@ -191,12 +201,16 @@ export function PatientFormDialog({
                     {/* Contacto */}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="phone">Teléfono</Label>
+                            <Label htmlFor="phone">Teléfono *</Label>
                             <Input
                                 id="phone"
+                                required
+                                type="tel"
+                                inputMode="numeric"
+                                maxLength={PHONE_MAX_LENGTH}
                                 value={data.phone}
-                                onChange={(e) => setData('phone', e.target.value)}
-                                placeholder="Ej. 809-555-0199"
+                                onChange={(e) => setData('phone', formatPhone(e.target.value))}
+                                placeholder="809-555-0199"
                             />
                             {errors.phone && (
                                 <p className="text-xs text-destructive">{errors.phone}</p>
@@ -259,9 +273,14 @@ export function PatientFormDialog({
                             <Label htmlFor="emergency_contact_phone">Teléfono de emergencia</Label>
                             <Input
                                 id="emergency_contact_phone"
+                                type="tel"
+                                inputMode="numeric"
+                                maxLength={PHONE_MAX_LENGTH}
                                 value={data.emergency_contact_phone}
-                                onChange={(e) => setData('emergency_contact_phone', e.target.value)}
-                                placeholder="Ej. 809-555-0100"
+                                onChange={(e) =>
+                                    setData('emergency_contact_phone', formatPhone(e.target.value))
+                                }
+                                placeholder="809-555-0100"
                             />
                         </div>
                     </div>
@@ -320,7 +339,7 @@ export function PatientFormDialog({
                     {canViewClinical && (
                         <div className="space-y-1.5">
                             <Label htmlFor="background_notes">
-                                Antecedentes rápidos (solo médico)
+                                Antecedentes rápidos
                             </Label>
                             <Textarea
                                 id="background_notes"

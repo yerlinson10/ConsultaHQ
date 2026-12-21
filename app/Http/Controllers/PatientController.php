@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\DocumentCategory;
 use App\Http\Requests\StorePatientRequest;
 use App\Http\Requests\UpdatePatientRequest;
+use App\Models\GeneratedDocument;
 use App\Models\Patient;
 use App\Models\PatientDocument;
 use Illuminate\Http\JsonResponse;
@@ -116,6 +117,28 @@ class PatientController extends Controller
                 'can_toggle_sensitivity' => Gate::forUser($user)->allows('toggleSensitivity', $document),
             ]);
 
+        $generatedDocuments = $canViewClinical
+            ? $patient->generatedDocuments()
+                ->with('generator:id,name')
+                ->latest('emitted_at')
+                ->latest('id')
+                ->get()
+                ->map(fn (GeneratedDocument $doc) => [
+                    'id' => $doc->id,
+                    'consultation_id' => $doc->consultation_id,
+                    'type' => $doc->type->value,
+                    'type_label' => $doc->type->label(),
+                    'title' => $doc->title,
+                    'file_size' => $doc->file_size,
+                    'metadata' => $doc->metadata ?? [],
+                    'generator_name' => $doc->generator?->name ?? '—',
+                    'emitted_at' => $doc->emitted_at?->toIso8601String(),
+                    'preview_url' => route('patients.generated-documents.preview', [$patient, $doc]),
+                    'download_url' => route('patients.generated-documents.download', [$patient, $doc]),
+                ])
+                ->all()
+            : [];
+
         return Inertia::render('Patients/Show', [
             'patient' => [
                 'id' => $patient->id,
@@ -137,6 +160,7 @@ class PatientController extends Controller
                 'updated_at' => $patient->updated_at?->toIso8601String(),
             ],
             'documents' => $documents,
+            'generatedDocuments' => $generatedDocuments,
             'documentCategories' => DocumentCategory::options(),
             'can' => [
                 'update' => Gate::forUser($user)->allows('update', $patient),
