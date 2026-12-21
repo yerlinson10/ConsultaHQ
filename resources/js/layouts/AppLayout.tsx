@@ -1,0 +1,262 @@
+import { useState, type ReactNode } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import {
+    ChevronsUpDown,
+    LogOut,
+    Menu,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Stethoscope,
+} from 'lucide-react';
+import { SidebarNav } from '@/components/layout/SidebarNav';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import type { AuthUser, SharedPageProps } from '@/types';
+
+interface AppLayoutProps {
+    title: string;
+    subtitle?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+}
+
+function getInitials(name: string): string {
+    return name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+}
+
+function UserFooter({ user, collapsed }: { user: AuthUser; collapsed: boolean }) {
+    const handleLogout = () => {
+        router.post('/logout');
+    };
+
+    return (
+        <div className="border-t border-sidebar-border p-3">
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        className={cn(
+                            'flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
+                            collapsed && 'justify-center',
+                        )}
+                    >
+                        <Avatar className="h-8 w-8 shrink-0">
+                            <AvatarFallback>{getInitials(user.name)}</AvatarFallback>
+                        </Avatar>
+                        {!collapsed && (
+                            <>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-medium text-foreground">
+                                        {user.name}
+                                    </p>
+                                    <p className="truncate text-xs text-muted-foreground">
+                                        {user.role_label}
+                                    </p>
+                                </div>
+                                <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            </>
+                        )}
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="top" className="w-56">
+                    <DropdownMenuLabel className="font-normal">
+                        <div className="flex flex-col space-y-1">
+                            <p className="text-sm font-medium leading-none text-foreground">
+                                {user.name}
+                            </p>
+                            <p className="truncate text-xs leading-none text-muted-foreground">
+                                {user.email}
+                            </p>
+                            <div className="pt-1">
+                                <Badge variant={user.can_access_clinical ? 'clinical' : 'operational'}>
+                                    {user.role_label}
+                                </Badge>
+                            </div>
+                        </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        onSelect={handleLogout}
+                        className="text-destructive focus:bg-red-50 focus:text-destructive"
+                    >
+                        <LogOut className="h-4 w-4" />
+                        Cerrar sesión
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+}
+
+export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps) {
+    const { auth, app } = usePage<SharedPageProps>().props;
+    const [mobileOpen, setMobileOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
+
+    const user = auth.user;
+
+    if (!user) {
+        return <>{children}</>;
+    }
+
+    return (
+        <TooltipProvider delayDuration={150}>
+            <div className="flex min-h-screen bg-background text-foreground">
+                {/* Desktop Sidebar */}
+                <aside
+                    className={cn(
+                        'hidden lg:flex lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:transition-[width] lg:duration-200',
+                        collapsed ? 'lg:w-[72px]' : 'lg:w-64',
+                    )}
+                >
+                    <div
+                        className={cn(
+                            'flex h-16 shrink-0 items-center border-b border-sidebar-border px-4',
+                            collapsed ? 'justify-center' : 'justify-between',
+                        )}
+                    >
+                        <div className="flex items-center gap-2.5 overflow-hidden">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                                <Stethoscope className="h-4 w-4" />
+                            </div>
+                            {!collapsed && (
+                                <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold tracking-tight text-foreground">
+                                        {app.name}
+                                    </p>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                        Gestión Médica
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                        {!collapsed && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground"
+                                onClick={() => setCollapsed(true)}
+                                aria-label="Contraer menú lateral"
+                            >
+                                <PanelLeftClose className="h-4 w-4" />
+                            </Button>
+                        )}
+                    </div>
+
+                    {collapsed && (
+                        <div className="flex justify-center pt-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground"
+                                onClick={() => setCollapsed(false)}
+                                aria-label="Expandir menú lateral"
+                            >
+                                <PanelLeftOpen className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    )}
+
+                    <SidebarNav user={user} collapsed={collapsed} />
+                    <UserFooter user={user} collapsed={collapsed} />
+                </aside>
+
+                {/* Main Content */}
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
+                        <div className="flex min-w-0 items-center gap-3">
+                            {/* Mobile Drawer Trigger */}
+                            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+                                <SheetTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="lg:hidden"
+                                        aria-label="Abrir menú de navegación"
+                                    >
+                                        <Menu className="h-5 w-5" />
+                                    </Button>
+                                </SheetTrigger>
+                                <SheetContent side="left" className="p-0">
+                                    <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4">
+                                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                                            <Stethoscope className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                            <SheetTitle>{app.name}</SheetTitle>
+                                            <SheetDescription>
+                                                Menú lateral de navegación del consultorio
+                                            </SheetDescription>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Gestión Médica
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <SidebarNav
+                                        user={user}
+                                        onNavigate={() => setMobileOpen(false)}
+                                    />
+                                    <UserFooter user={user} collapsed={false} />
+                                </SheetContent>
+                            </Sheet>
+
+                            <Separator orientation="vertical" className="h-5 lg:hidden" />
+
+                            <div className="min-w-0">
+                                <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">
+                                    {title}
+                                </h1>
+                                {subtitle && (
+                                    <p className="hidden truncate text-xs text-muted-foreground sm:block">
+                                        {subtitle}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                            {actions}
+                            <Badge
+                                variant={user.can_access_clinical ? 'clinical' : 'operational'}
+                                className="hidden sm:inline-flex"
+                            >
+                                {user.role_label}
+                            </Badge>
+                        </div>
+                    </header>
+
+                    <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+                        {children}
+                    </main>
+                </div>
+            </div>
+        </TooltipProvider>
+    );
+}

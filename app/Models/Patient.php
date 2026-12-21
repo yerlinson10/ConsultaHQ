@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\Auditable;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+
+#[Fillable([
+    'first_name',
+    'last_name',
+    'document_id',
+    'birth_date',
+    'phone',
+    'email',
+    'address',
+    'insurance_provider',
+    'insurance_number',
+    'emergency_contact_name',
+    'emergency_contact_phone',
+    'allergies',
+    'background_notes',
+])]
+class Patient extends Model
+{
+    use Auditable, SoftDeletes;
+
+    protected function casts(): array
+    {
+        return [
+            'birth_date' => 'date',
+            'allergies' => 'array',
+        ];
+    }
+
+    public function appointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function clinicalRecords(): HasMany
+    {
+        return $this->hasMany(ClinicalRecord::class);
+    }
+
+    public function medicalReports(): HasMany
+    {
+        return $this->hasMany(MedicalReport::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(PatientDocument::class);
+    }
+
+    public function auditLogs(): MorphMany
+    {
+        return $this->morphMany(AuditLog::class, 'auditable');
+    }
+
+    public function scopeSearch(Builder $query, ?string $term): Builder
+    {
+        $term = trim((string) $term);
+
+        if ($term === '') {
+            return $query;
+        }
+
+        $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $pattern = "%{$term}%";
+
+        return $query->where(function (Builder $subQuery) use ($operator, $pattern): void {
+            $subQuery
+                ->where('first_name', $operator, $pattern)
+                ->orWhere('last_name', $operator, $pattern)
+                ->orWhereRaw("(first_name || ' ' || last_name) {$operator} ?", [$pattern])
+                ->orWhere('document_id', $operator, $pattern)
+                ->orWhere('phone', $operator, $pattern);
+        });
+    }
+
+    public function hasAllergies(): bool
+    {
+        return is_array($this->allergies) && count(array_filter($this->allergies)) > 0;
+    }
+
+    public function getFullNameAttribute(): string
+    {
+        return trim("{$this->first_name} {$this->last_name}");
+    }
+}

@@ -1,0 +1,118 @@
+services:
+  app:
+    build:
+      context: .
+      target: ${BUILD_TARGET:-dev}
+    container_name: consultahq-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    env_file:
+      - .env
+    environment:
+      SERVER_NAME: "${SERVER_NAME:-:80}"
+      DB_HOST: postgres
+      REDIS_HOST: valkey
+      GOTENBERG_URL: http://gotenberg:3000
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - consultahq
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: consultahq-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-consultahq}
+      POSTGRES_USER: ${DB_USERNAME:-consultahq}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "${DB_EXPOSE_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-consultahq} -d ${DB_DATABASE:-consultahq}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - consultahq
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: consultahq-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_EXPOSE_PORT:-6379}:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - consultahq
+
+  queue:
+    build:
+      context: .
+      target: ${BUILD_TARGET:-dev}
+    container_name: consultahq-queue
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600"]
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+      REDIS_HOST: valkey
+      GOTENBERG_URL: http://gotenberg:3000
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - consultahq
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: consultahq-gotenberg
+    restart: unless-stopped
+    ports:
+      - "${GOTENBERG_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - consultahq
+
+volumes:
+  postgres_data:
+  valkey_data:
+
+networks:
+  consultahq:
+    driver: bridge

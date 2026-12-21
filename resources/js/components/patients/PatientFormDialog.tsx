@@ -1,0 +1,358 @@
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useForm } from '@inertiajs/react';
+import { AlertTriangle, Plus, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import type { PatientDetail } from '@/types';
+
+interface PatientFormDialogProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    patient?: PatientDetail | null;
+    canViewClinical: boolean;
+}
+
+interface PatientFormData {
+    first_name: string;
+    last_name: string;
+    document_id: string;
+    birth_date: string;
+    phone: string;
+    email: string;
+    address: string;
+    insurance_provider: string;
+    insurance_number: string;
+    emergency_contact_name: string;
+    emergency_contact_phone: string;
+    allergies: string[];
+    background_notes: string;
+}
+
+function buildInitialData(patient?: PatientDetail | null): PatientFormData {
+    return {
+        first_name: patient?.first_name ?? '',
+        last_name: patient?.last_name ?? '',
+        document_id: patient?.document_id ?? '',
+        birth_date: patient?.birth_date ?? '',
+        phone: patient?.phone ?? '',
+        email: patient?.email ?? '',
+        address: patient?.address ?? '',
+        insurance_provider: patient?.insurance_provider ?? '',
+        insurance_number: patient?.insurance_number ?? '',
+        emergency_contact_name: patient?.emergency_contact_name ?? '',
+        emergency_contact_phone: patient?.emergency_contact_phone ?? '',
+        allergies: patient?.allergies ?? [],
+        background_notes: patient?.background_notes ?? '',
+    };
+}
+
+export function PatientFormDialog({
+    open,
+    onOpenChange,
+    patient,
+    canViewClinical,
+}: PatientFormDialogProps) {
+    const isEditing = Boolean(patient);
+    const [allergyInput, setAllergyInput] = useState('');
+
+    const { data, setData, post, put, processing, errors, reset, clearErrors } =
+        useForm<PatientFormData>(buildInitialData(patient));
+
+    useEffect(() => {
+        if (open) {
+            setData(buildInitialData(patient));
+            setAllergyInput('');
+            clearErrors();
+        }
+    }, [open, patient]);
+
+    const addAllergy = () => {
+        const trimmed = allergyInput.trim();
+        if (!trimmed) return;
+        const exists = data.allergies.some((a) => a.toLowerCase() === trimmed.toLowerCase());
+        if (!exists) {
+            setData('allergies', [...data.allergies, trimmed]);
+        }
+        setAllergyInput('');
+    };
+
+    const removeAllergy = (target: string) => {
+        setData(
+            'allergies',
+            data.allergies.filter((item) => item !== target),
+        );
+    };
+
+    const handleAllergyKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            addAllergy();
+        }
+    };
+
+    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                reset();
+                onOpenChange(false);
+            },
+        };
+
+        if (isEditing && patient) {
+            put(`/patients/${patient.id}`, options);
+        } else {
+            post('/patients', options);
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>
+                        {isEditing ? 'Editar paciente' : 'Nuevo paciente'}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {isEditing
+                            ? 'Actualiza la información demográfica, seguro y alertas críticas.'
+                            : 'Completa los datos básicos para registrar al paciente en el consultorio.'}
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    {/* Identificación */}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="first_name">Nombre *</Label>
+                            <Input
+                                id="first_name"
+                                required
+                                value={data.first_name}
+                                onChange={(e) => setData('first_name', e.target.value)}
+                                placeholder="Ej. María"
+                            />
+                            {errors.first_name && (
+                                <p className="text-xs text-destructive">{errors.first_name}</p>
+                            )}
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="last_name">Apellido *</Label>
+                            <Input
+                                id="last_name"
+                                required
+                                value={data.last_name}
+                                onChange={(e) => setData('last_name', e.target.value)}
+                                placeholder="Ej. González"
+                            />
+                            {errors.last_name && (
+                                <p className="text-xs text-destructive">{errors.last_name}</p>
+                            )}
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="document_id">Cédula / ID *</Label>
+                            <Input
+                                id="document_id"
+                                required
+                                value={data.document_id}
+                                onChange={(e) => setData('document_id', e.target.value)}
+                                placeholder="Ej. 001-1234567-8"
+                            />
+                            {errors.document_id && (
+                                <p className="text-xs text-destructive">{errors.document_id}</p>
+                            )}
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="birth_date">Fecha de nacimiento</Label>
+                            <Input
+                                id="birth_date"
+                                type="date"
+                                value={data.birth_date}
+                                onChange={(e) => setData('birth_date', e.target.value)}
+                            />
+                            {errors.birth_date && (
+                                <p className="text-xs text-destructive">{errors.birth_date}</p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Contacto */}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="phone">Teléfono</Label>
+                            <Input
+                                id="phone"
+                                value={data.phone}
+                                onChange={(e) => setData('phone', e.target.value)}
+                                placeholder="Ej. 809-555-0199"
+                            />
+                            {errors.phone && (
+                                <p className="text-xs text-destructive">{errors.phone}</p>
+                            )}
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="email">Correo electrónico</Label>
+                            <Input
+                                id="email"
+                                type="email"
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                placeholder="paciente@correo.com"
+                            />
+                            {errors.email && (
+                                <p className="text-xs text-destructive">{errors.email}</p>
+                            )}
+                        </div>
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="address">Dirección</Label>
+                            <Input
+                                id="address"
+                                value={data.address}
+                                onChange={(e) => setData('address', e.target.value)}
+                                placeholder="Calle, sector, ciudad"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Seguro / ARS y Contacto de emergencia */}
+                    <div className="grid gap-4 rounded-lg border border-border bg-background/60 p-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="insurance_provider">ARS / Seguro médico</Label>
+                            <Input
+                                id="insurance_provider"
+                                value={data.insurance_provider}
+                                onChange={(e) => setData('insurance_provider', e.target.value)}
+                                placeholder="Ej. Humano, Senasa, Universal"
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="insurance_number">Número de afiliado / póliza</Label>
+                            <Input
+                                id="insurance_number"
+                                value={data.insurance_number}
+                                onChange={(e) => setData('insurance_number', e.target.value)}
+                                placeholder="Ej. POL-982341"
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="emergency_contact_name">Contacto de emergencia</Label>
+                            <Input
+                                id="emergency_contact_name"
+                                value={data.emergency_contact_name}
+                                onChange={(e) => setData('emergency_contact_name', e.target.value)}
+                                placeholder="Nombre y parentesco"
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="emergency_contact_phone">Teléfono de emergencia</Label>
+                            <Input
+                                id="emergency_contact_phone"
+                                value={data.emergency_contact_phone}
+                                onChange={(e) => setData('emergency_contact_phone', e.target.value)}
+                                placeholder="Ej. 809-555-0100"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Alergias críticas */}
+                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+                        <Label htmlFor="allergy_input" className="flex items-center gap-1.5 text-amber-900">
+                            <AlertTriangle className="h-4 w-4 text-red-600" />
+                            Alergias críticas
+                        </Label>
+                        <div className="flex gap-2">
+                            <Input
+                                id="allergy_input"
+                                value={allergyInput}
+                                onChange={(e) => setAllergyInput(e.target.value)}
+                                onKeyDown={handleAllergyKeyDown}
+                                placeholder="Ej. Penicilina, Látex, AINEs (presiona Enter)"
+                                className="bg-white"
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={addAllergy}
+                                className="shrink-0 bg-white"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Agregar
+                            </Button>
+                        </div>
+                        {data.allergies.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {data.allergies.map((allergy) => (
+                                    <span
+                                        key={allergy}
+                                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800"
+                                    >
+                                        {allergy}
+                                        <button
+                                            type="button"
+                                            onClick={() => removeAllergy(allergy)}
+                                            className="rounded-full p-0.5 hover:bg-red-200/70 cursor-pointer"
+                                            aria-label={`Quitar alergia ${allergy}`}
+                                        >
+                                            <X className="h-3 w-3" />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        {errors.allergies && (
+                            <p className="text-xs text-destructive">{errors.allergies}</p>
+                        )}
+                    </div>
+
+                    {/* Antecedentes rápidos (solo médico) */}
+                    {canViewClinical && (
+                        <div className="space-y-1.5">
+                            <Label htmlFor="background_notes">
+                                Antecedentes rápidos (solo médico)
+                            </Label>
+                            <Textarea
+                                id="background_notes"
+                                value={data.background_notes}
+                                onChange={(e) => setData('background_notes', e.target.value)}
+                                placeholder="Hipertensión, cirugías previas, antecedentes familiares..."
+                            />
+                            {errors.background_notes && (
+                                <p className="text-xs text-destructive">{errors.background_notes}</p>
+                            )}
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                            disabled={processing}
+                        >
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={processing}>
+                            {processing
+                                ? 'Guardando...'
+                                : isEditing
+                                  ? 'Guardar cambios'
+                                  : 'Registrar paciente'}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
