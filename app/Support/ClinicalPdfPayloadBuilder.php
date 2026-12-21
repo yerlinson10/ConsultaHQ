@@ -83,6 +83,7 @@ class ClinicalPdfPayloadBuilder
                 'phone' => $patient?->phone,
                 'email' => $patient?->email,
                 'allergies' => $patient?->allergies ?? [],
+                'background_notes' => $patient?->background_notes,
             ],
             'consultation' => [
                 'id' => $consultation->id,

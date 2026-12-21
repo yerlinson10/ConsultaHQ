@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     Calendar,
+    ClipboardList,
     FileCheck2,
     FileText,
     Mail,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react';
 import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
 import { GeneratedDocumentsTab } from '@/components/patients/GeneratedDocumentsTab';
+import { PatientConsultationsTab } from '@/components/patients/PatientConsultationsTab';
 import { PatientDocumentsTab } from '@/components/patients/PatientDocumentsTab';
+import { PatientGeneralReportTab } from '@/components/patients/PatientGeneralReportTab';
 import { PatientFormDialog } from '@/components/patients/PatientFormDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,6 +29,7 @@ import { AppLayout } from '@/layouts/AppLayout';
 import type {
     DocumentCategoryOption,
     GeneratedDocumentItem,
+    PatientConsultationSummary,
     PatientDetail,
     PatientDocumentItem,
     SharedPageProps,
@@ -34,6 +38,7 @@ import type {
 interface PatientShowProps {
     patient: PatientDetail;
     documents: PatientDocumentItem[];
+    consultations: PatientConsultationSummary[];
     generatedDocuments: GeneratedDocumentItem[];
     documentCategories: DocumentCategoryOption[];
     can: {
@@ -59,6 +64,7 @@ function InfoRow({ label, value, icon: Icon }: { label: string; value: string | 
 export default function PatientsShow({
     patient,
     documents,
+    consultations,
     generatedDocuments,
     documentCategories,
     can,
@@ -134,6 +140,18 @@ export default function PatientsShow({
                             <User className="h-4 w-4" />
                             Datos generales
                         </TabsTrigger>
+                        {can.view_clinical && (
+                            <TabsTrigger value="consultations">
+                                <ClipboardList className="h-4 w-4" />
+                                Consultas ({consultations.length})
+                            </TabsTrigger>
+                        )}
+                        {can.view_clinical && (
+                            <TabsTrigger value="general_report">
+                                <FileText className="h-4 w-4" />
+                                Informe médico
+                            </TabsTrigger>
+                        )}
                         <TabsTrigger value="documents">
                             <FileText className="h-4 w-4" />
                             Documentos externos ({documents.length})
@@ -232,6 +250,23 @@ export default function PatientsShow({
                         )}
                     </TabsContent>
 
+                    {can.view_clinical && (
+                        <TabsContent value="consultations">
+                            <PatientConsultationsTab
+                                patientId={patient.id}
+                                consultations={consultations}
+                            />
+                        </TabsContent>
+                    )}
+                    {can.view_clinical && (
+                        <TabsContent value="general_report">
+                            <PatientGeneralReportTab
+                                patientId={patient.id}
+                                initialReport={patient.general_report}
+                                consultationsCount={consultations.length}
+                            />
+                        </TabsContent>
+                    )}
                     <TabsContent value="documents">
                         <PatientDocumentsTab
                             patientId={patient.id}

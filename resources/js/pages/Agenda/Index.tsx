@@ -1,19 +1,39 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     CalendarDays,
     CalendarPlus,
+    CalendarSync,
     ChevronLeft,
     ChevronRight,
     Clock,
+    Download,
+    ExternalLink,
     ListChecks,
     Plus,
     Stethoscope,
     Trash2,
 } from 'lucide-react';
+import { AppointmentDetailDialog } from '@/components/agenda/AppointmentDetailDialog';
 import { AppointmentFormDialog } from '@/components/agenda/AppointmentFormDialog';
-import { APPOINTMENT_STATUS_STYLES } from '@/components/agenda/statusStyles';
+import { CalendarSyncDialog } from '@/components/agenda/CalendarSyncDialog';
+import { MiniCalendar } from '@/components/agenda/MiniCalendar';
+import { MonthCalendar } from '@/components/agenda/MonthCalendar';
+import { TimeGridCalendar } from '@/components/agenda/TimeGridCalendar';
+import {
+    addDays,
+    addMonths,
+    buildGoogleCalendarUrl,
+    formatDayHeading,
+    formatMonthHeading,
+    formatShortDay,
+    formatTime,
+    formatWeekRangeHeading,
+    getDateKey,
+    getTodayKey,
+} from '@/components/agenda/calendarUtils';
+import { APPOINTMENT_STATUS_STYLES, toDateTimeLocalValue } from '@/components/agenda/statusStyles';
 import { WaitlistDialog, type PrefilledSlot } from '@/components/agenda/WaitlistDialog';
 import { WaitingRoomPanel } from '@/components/agenda/WaitingRoomPanel';
 import { Button } from '@/components/ui/button';
@@ -29,7 +49,9 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { cn } from '@/lib/utils';
 import type {
     AgendaAppointment,
+    AgendaViewMode,
     AppointmentStatusValue,
+    CalendarSyncInfo,
     DoctorOption,
     PatientOption,
     SharedPageProps,
@@ -38,55 +60,28 @@ import type {
 } from '@/types';
 
 interface AgendaIndexProps {
-    view: 'day' | 'week';
+    view: AgendaViewMode;
     date: string;
     rangeStart: string;
     rangeEnd: string;
     appointments: AgendaAppointment[];
+    busyDates: string[];
+    selectedDoctorId: number | null;
     waitingRoom: AgendaAppointment[];
     waitlist: WaitlistEntryItem[];
     doctors: DoctorOption[];
     patients: PatientOption[];
     statusOptions: StatusOption[];
     canDelete: boolean;
+    calendarSync: CalendarSyncInfo;
 }
 
-function addDays(isoDate: string, delta: number): string {
-    const date = new Date(`${isoDate}T12:00:00`);
-    date.setDate(date.getDate() + delta);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-function formatTime(isoString: string): string {
-    return new Date(isoString).toLocaleTimeString('es-ES', {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-}
-
-function formatDayHeading(isoDate: string): string {
-    return new Date(`${isoDate}T12:00:00`).toLocaleDateString('es-ES', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
-}
-
-function formatShortDay(isoDate: string): string {
-    return new Date(`${isoDate}T12:00:00`).toLocaleDateString('es-ES', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-    });
-}
-
-function getDateKey(isoString: string): string {
-    const date = new Date(isoString);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+const VIEW_OPTIONS: { value: AgendaViewMode; label: string }[] = [
+    { value: 'day', label: 'Día' },
+    { value: 'week', label: 'Semana' },
+    { value: 'month', label: 'Mes' },
+    { value: 'list', label: 'Lista' },
+];
 
 export default function AgendaIndex({
     view,
@@ -94,26 +89,54 @@ export default function AgendaIndex({
     rangeStart,
     rangeEnd,
     appointments,
+    busyDates,
+    selectedDoctorId,
     waitingRoom,
     waitlist,
     doctors,
     patients,
     statusOptions,
     canDelete,
+    calendarSync,
 }: AgendaIndexProps) {
     const { auth, flash, errors } = usePage<SharedPageProps>().props;
     const canAccessClinical = Boolean(auth.user?.can_access_clinical);
+
     const [formOpen, setFormOpen] = useState(false);
     const [editingAppointment, setEditingAppointment] = useState<AgendaAppointment | null>(null);
+    const [defaultScheduledAt, setDefaultScheduledAt] = useState<string | null>(null);
+
+    const [detailAppointment, setDetailAppointment] = useState<AgendaAppointment | null>(null);
+    const [detailOpen, setDetailOpen] = useState(false);
+
     const [waitlistOpen, setWaitlistOpen] = useState(false);
     const [prefilledSlot, setPrefilledSlot] = useState<PrefilledSlot | null>(null);
 
-    const navigate = (nextView: 'day' | 'week', nextDate: string) => {
-        router.get(
-            '/agenda',
-            { view: nextView, date: nextDate },
-            { preserveState: true, preserveScroll: true },
-        );
+    const [syncOpen, setSyncOpen] = useState(false);
+    const [syncInfo, setSyncInfo] = useState<CalendarSyncInfo>(calendarSync);
+
+    const [statusFilter, setStatusFilter] = useState<AppointmentStatusValue | 'all'>('all');
+
+    const navigate = (
+        nextView: AgendaViewMode,
+        nextDate: string,
+        nextDoctorId: number | null = selectedDoctorId,
+    ) => {
+        const params: Record<string, string | number> = { view: nextView, date: nextDate };
+        if (nextDoctorId !== null) {
+            params.doctor_id = nextDoctorId;
+        }
+        router.get('/agenda', params, { preserveState: true, preserveScroll: true });
+    };
+
+    const handleShiftPeriod = (direction: -1 | 1) => {
+        if (view === 'month') {
+            navigate(view, addMonths(date, direction));
+        } else if (view === 'week') {
+            navigate(view, addDays(date, direction * 7));
+        } else {
+            navigate(view, addDays(date, direction));
+        }
     };
 
     const weekDays = useMemo(() => {
@@ -121,29 +144,136 @@ export default function AgendaIndex({
         return Array.from({ length: 7 }, (_, i) => addDays(rangeStart, i));
     }, [view, rangeStart]);
 
-    const appointmentsByDay = useMemo(() => {
-        const grouped: Record<string, AgendaAppointment[]> = {};
+    const filteredAppointments = useMemo(() => {
+        if (statusFilter === 'all') return appointments;
+        return appointments.filter((appt) => appt.status === statusFilter);
+    }, [appointments, statusFilter]);
+
+    const statusCounts = useMemo(() => {
+        const counts: Partial<Record<AppointmentStatusValue, number>> = {};
         for (const appt of appointments) {
-            const key = getDateKey(appt.scheduled_at);
-            if (!grouped[key]) grouped[key] = [];
-            grouped[key].push(appt);
+            counts[appt.status] = (counts[appt.status] ?? 0) + 1;
         }
-        return grouped;
+        return counts;
     }, [appointments]);
+
+    const headingText = useMemo(() => {
+        if (view === 'month') return formatMonthHeading(date);
+        if (view === 'week') return formatWeekRangeHeading(rangeStart, rangeEnd);
+        return formatDayHeading(date);
+    }, [view, date, rangeStart, rangeEnd]);
 
     const handleStatusChange = (appointmentId: number, status: AppointmentStatusValue) => {
         router.patch(
             `/appointments/${appointmentId}/status`,
             { status },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (detailAppointment?.id === appointmentId) {
+                        const matched = statusOptions.find((o) => o.value === status);
+                        setDetailAppointment((prev) =>
+                            prev
+                                ? { ...prev, status, status_label: matched?.label ?? prev.status_label }
+                                : null,
+                        );
+                    }
+                },
+            },
+        );
+    };
+
+    const handleMoveAppointment = (appointment: AgendaAppointment, newDateTimeLocal: string) => {
+        router.put(
+            `/appointments/${appointment.id}/reschedule`,
+            {
+                scheduled_at: newDateTimeLocal,
+                duration_minutes: appointment.duration_minutes,
+            },
             { preserveScroll: true },
         );
     };
+
+    const handleResizeAppointment = (appointment: AgendaAppointment, newDurationMinutes: number) => {
+        router.put(
+            `/appointments/${appointment.id}/reschedule`,
+            {
+                scheduled_at: toDateTimeLocalValue(appointment.scheduled_at),
+                duration_minutes: newDurationMinutes,
+            },
+            { preserveScroll: true },
+        );
+    };
+
+    // Keyboard shortcuts for fast clinic navigation
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (formOpen || detailOpen || waitlistOpen || syncOpen) return;
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+            const target = event.target as HTMLElement | null;
+            if (
+                target &&
+                (target.tagName === 'INPUT' ||
+                    target.tagName === 'TEXTAREA' ||
+                    target.tagName === 'SELECT' ||
+                    target.isContentEditable)
+            ) {
+                return;
+            }
+
+            const key = event.key.toLowerCase();
+            if (key === 'n') {
+                event.preventDefault();
+                setEditingAppointment(null);
+                setDefaultScheduledAt(`${date}T09:00`);
+                setFormOpen(true);
+            } else if (key === 't') {
+                event.preventDefault();
+                navigate(view, getTodayKey());
+            } else if (key === '1') {
+                navigate('day', date);
+            } else if (key === '2') {
+                navigate('week', date);
+            } else if (key === '3') {
+                navigate('month', date);
+            } else if (key === '4') {
+                navigate('list', date);
+            } else if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                handleShiftPeriod(-1);
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                handleShiftPeriod(1);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [formOpen, detailOpen, waitlistOpen, syncOpen, view, date, selectedDoctorId]);
 
     const handleDelete = (appointment: AgendaAppointment) => {
         if (!window.confirm(`¿Eliminar la cita de ${appointment.patient_name}?`)) {
             return;
         }
         router.delete(`/appointments/${appointment.id}`, { preserveScroll: true });
+    };
+
+    const openCreateAtSlot = (dateTimeLocal: string) => {
+        setEditingAppointment(null);
+        setDefaultScheduledAt(dateTimeLocal);
+        setFormOpen(true);
+    };
+
+    const openReschedule = (appointment: AgendaAppointment) => {
+        setEditingAppointment(appointment);
+        setDefaultScheduledAt(null);
+        setFormOpen(true);
+    };
+
+    const openDetail = (appointment: AgendaAppointment) => {
+        setDetailAppointment(appointment);
+        setDetailOpen(true);
     };
 
     const openReassignSlot = (appointment: AgendaAppointment) => {
@@ -156,12 +286,29 @@ export default function AgendaIndex({
         setWaitlistOpen(true);
     };
 
+    const activeStatusChips = statusOptions.filter((opt) => (statusCounts[opt.value] ?? 0) > 0);
+
     return (
         <AppLayout
             title="Agenda"
-            subtitle="Citas, sala de espera en vivo y lista de espera"
+            subtitle="Calendario interactivo, sala de espera en vivo y sincronización"
             actions={
                 <div className="flex items-center gap-2">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSyncOpen(true)}
+                        className="relative"
+                    >
+                        <CalendarSync className="h-4 w-4 text-primary" />
+                        <span className="hidden md:inline">Sincronizar</span>
+                        {syncInfo.enabled && (
+                            <span
+                                className="h-2 w-2 rounded-full bg-emerald-500"
+                                title="Sincronización activa"
+                            />
+                        )}
+                    </Button>
                     <Button
                         size="sm"
                         variant="outline"
@@ -172,7 +319,7 @@ export default function AgendaIndex({
                     >
                         <ListChecks className="h-4 w-4" />
                         <span className="hidden sm:inline">Lista de espera</span>
-                        <span className="rounded-full bg-secondary px-1.5 py-0 text-xs font-semibold">
+                        <span className="rounded-full bg-secondary px-1.5 py-0 text-xs font-semibold tabular-nums">
                             {waitlist.length}
                         </span>
                     </Button>
@@ -180,6 +327,7 @@ export default function AgendaIndex({
                         size="sm"
                         onClick={() => {
                             setEditingAppointment(null);
+                            setDefaultScheduledAt(`${date}T09:00`);
                             setFormOpen(true);
                         }}
                     >
@@ -193,97 +341,202 @@ export default function AgendaIndex({
 
             <div className="space-y-4">
                 {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
+                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm text-teal-800">
                         {flash.success}
                     </div>
                 )}
 
-                {errors.status && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                        {errors.status}
+                {(errors.status || errors.scheduled_at) && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                        {errors.status || errors.scheduled_at}
                     </div>
                 )}
 
-                {/* Toolbar */}
-                <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-1.5">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => navigate(view, addDays(date, view === 'week' ? -7 : -1))}
-                            aria-label="Periodo anterior"
-                        >
-                            <ChevronLeft className="h-4 w-4" />
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => navigate(view, getDateKey(new Date().toISOString()))}
-                        >
-                            Hoy
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => navigate(view, addDays(date, view === 'week' ? 7 : 1))}
-                            aria-label="Periodo siguiente"
-                        >
-                            <ChevronRight className="h-4 w-4" />
-                        </Button>
-                        <span className="ml-2 text-sm font-medium capitalize text-foreground">
-                            {view === 'day'
-                                ? formatDayHeading(date)
-                                : `${formatShortDay(rangeStart)} — ${formatShortDay(rangeEnd)}`}
-                        </span>
+                {/* Unified Calendar Toolbar */}
+                <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 w-8 p-0"
+                                onClick={() => handleShiftPeriod(-1)}
+                                aria-label="Periodo anterior"
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 px-3 text-xs font-medium"
+                                onClick={() => navigate(view, getTodayKey())}
+                            >
+                                Hoy
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 w-8 p-0"
+                                onClick={() => handleShiftPeriod(1)}
+                                aria-label="Periodo siguiente"
+                            >
+                                <ChevronRight className="h-4 w-4" />
+                            </Button>
+                        </div>
+
+                        <h2 className="ml-1 text-base font-semibold capitalize tracking-tight text-foreground">
+                            {headingText}
+                        </h2>
                     </div>
 
-                    <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
-                        <button
-                            type="button"
-                            onClick={() => navigate('day', date)}
-                            className={cn(
-                                'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
-                                view === 'day'
-                                    ? 'bg-card text-foreground shadow-xs'
-                                    : 'text-muted-foreground hover:text-foreground',
-                            )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        {doctors.length > 1 && (
+                            <Select
+                                value={selectedDoctorId ? String(selectedDoctorId) : 'all'}
+                                onValueChange={(val) =>
+                                    navigate(view, date, val === 'all' ? null : Number(val))
+                                }
+                            >
+                                <SelectTrigger className="h-8 w-[180px] text-xs font-medium">
+                                    <SelectValue placeholder="Todos los médicos" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los médicos</SelectItem>
+                                    {doctors.map((doctor) => (
+                                        <SelectItem key={doctor.id} value={String(doctor.id)}>
+                                            {doctor.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        )}
+
+                        <div
+                            role="tablist"
+                            aria-label="Vista del calendario"
+                            className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-1"
                         >
-                            Diaria
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => navigate('week', date)}
-                            className={cn(
-                                'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
-                                view === 'week'
-                                    ? 'bg-card text-foreground shadow-xs'
-                                    : 'text-muted-foreground hover:text-foreground',
-                            )}
-                        >
-                            Semanal
-                        </button>
+                            {VIEW_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={view === opt.value}
+                                    onClick={() => navigate(opt.value, date)}
+                                    className={cn(
+                                        'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        view === opt.value
+                                            ? 'bg-card text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
-                {/* Main Grid: Calendar + Live Waiting Room */}
-                <div className="grid gap-5 lg:grid-cols-12">
-                    <div className="lg:col-span-8 xl:col-span-9">
-                        {view === 'day' ? (
+                {/* Compact Interactive Status Filter Bar */}
+                {activeStatusChips.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => setStatusFilter('all')}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                                statusFilter === 'all'
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground',
+                            )}
+                        >
+                            Todas
+                            <span className="tabular-nums opacity-80">{appointments.length}</span>
+                        </button>
+                        {activeStatusChips.map((opt) => {
+                            const style = APPOINTMENT_STATUS_STYLES[opt.value];
+                            const isActive = statusFilter === opt.value;
+                            return (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                        setStatusFilter((prev) =>
+                                            prev === opt.value ? 'all' : opt.value,
+                                        )
+                                    }
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                                        isActive
+                                            ? style.badgeClass
+                                            : 'border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground',
+                                    )}
+                                >
+                                    <span className={cn('h-2 w-2 rounded-full', style.dotClass)} />
+                                    {opt.label}
+                                    <span className="tabular-nums opacity-80">
+                                        {statusCounts[opt.value]}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* Main Split Layout: Calendar Canvas + Right Rail */}
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+                    <div className="min-w-0 flex-1">
+                        {view === 'day' && (
+                            <TimeGridCalendar
+                                mode="day"
+                                days={[date]}
+                                appointments={filteredAppointments}
+                                onSelectAppointment={openDetail}
+                                onCreateAtSlot={openCreateAtSlot}
+                                onMoveAppointment={handleMoveAppointment}
+                                onResizeAppointment={handleResizeAppointment}
+                            />
+                        )}
+
+                        {view === 'week' && (
+                            <TimeGridCalendar
+                                mode="week"
+                                days={weekDays}
+                                appointments={filteredAppointments}
+                                onSelectAppointment={openDetail}
+                                onCreateAtSlot={openCreateAtSlot}
+                                onMoveAppointment={handleMoveAppointment}
+                                onResizeAppointment={handleResizeAppointment}
+                                onSelectDay={(dayKey) => navigate('day', dayKey)}
+                            />
+                        )}
+
+                        {view === 'month' && (
+                            <MonthCalendar
+                                anchorDate={date}
+                                appointments={filteredAppointments}
+                                onSelectAppointment={openDetail}
+                                onSelectDay={(dayKey) => navigate('day', dayKey)}
+                                onCreateAtSlot={openCreateAtSlot}
+                            />
+                        )}
+
+                        {view === 'list' && (
                             <Card>
                                 <CardHeader className="pb-3">
                                     <CardTitle className="flex items-center gap-2 text-base">
                                         <CalendarDays className="h-4 w-4 text-primary" />
-                                        Citas del día ({appointments.length})
+                                        Citas del día ({filteredAppointments.length})
                                     </CardTitle>
                                     <CardDescription>
-                                        Control de llegada, estados y reprogramación rápida.
+                                        Vista de lista con control rápido de llegada, estados y exportación.
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-3">
-                                    {appointments.length === 0 ? (
+                                    {filteredAppointments.length === 0 ? (
                                         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12 text-center">
                                             <CalendarDays className="h-8 w-8 text-muted-foreground" />
                                             <p className="mt-3 text-sm font-medium text-foreground">
@@ -294,7 +547,7 @@ export default function AgendaIndex({
                                             </p>
                                         </div>
                                     ) : (
-                                        appointments.map((appt) => {
+                                        filteredAppointments.map((appt) => {
                                             const style = APPOINTMENT_STATUS_STYLES[appt.status];
                                             return (
                                                 <div
@@ -309,7 +562,7 @@ export default function AgendaIndex({
                                                             <p className="text-sm font-semibold tabular-nums text-foreground">
                                                                 {formatTime(appt.scheduled_at)}
                                                             </p>
-                                                            <p className="text-[11px] text-muted-foreground">
+                                                            <p className="text-[11px] text-muted-foreground tabular-nums">
                                                                 {appt.duration_minutes} min
                                                             </p>
                                                         </div>
@@ -398,21 +651,50 @@ export default function AgendaIndex({
                                                             type="button"
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => {
-                                                                setEditingAppointment(appt);
-                                                                setFormOpen(true);
-                                                            }}
+                                                            onClick={() => openReschedule(appt)}
                                                         >
                                                             <Clock className="h-3.5 w-3.5" />
                                                             Reprogramar
                                                         </Button>
 
+                                                        <Button
+                                                            asChild
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="h-8 w-8 text-muted-foreground"
+                                                            title="Añadir a Google Calendar"
+                                                        >
+                                                            <a
+                                                                href={buildGoogleCalendarUrl(appt)}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                aria-label="Añadir a Google Calendar"
+                                                            >
+                                                                <ExternalLink className="h-4 w-4" />
+                                                            </a>
+                                                        </Button>
+
+                                                        <Button
+                                                            asChild
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="h-8 w-8 text-muted-foreground"
+                                                            title="Descargar .ics (Apple Calendar)"
+                                                        >
+                                                            <a
+                                                                href={`/appointments/${appt.id}/ics`}
+                                                                aria-label="Descargar .ics"
+                                                            >
+                                                                <Download className="h-4 w-4" />
+                                                            </a>
+                                                        </Button>
+
                                                         {canDelete && (
                                                             <Button
                                                                 type="button"
-                                                                size="sm"
+                                                                size="icon"
                                                                 variant="ghost"
-                                                                className="text-destructive hover:bg-red-50 hover:text-destructive"
+                                                                className="h-8 w-8 text-destructive hover:bg-red-50 hover:text-destructive"
                                                                 onClick={() => handleDelete(appt)}
                                                                 aria-label="Eliminar cita"
                                                             >
@@ -426,94 +708,44 @@ export default function AgendaIndex({
                                     )}
                                 </CardContent>
                             </Card>
-                        ) : (
-                            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
-                                {weekDays.map((dayIso) => {
-                                    const dayAppointments = appointmentsByDay[dayIso] ?? [];
-                                    const isSelected = dayIso === date;
-                                    return (
-                                        <Card
-                                            key={dayIso}
-                                            className={cn(
-                                                'flex min-h-[220px] flex-col',
-                                                isSelected && 'border-primary/60 ring-1 ring-primary/20',
-                                            )}
-                                        >
-                                            <CardHeader className="p-3 pb-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => navigate('day', dayIso)}
-                                                    className="text-left capitalize hover:text-primary cursor-pointer"
-                                                >
-                                                    <p className="text-xs font-semibold">
-                                                        {formatShortDay(dayIso)}
-                                                    </p>
-                                                    <p className="text-[11px] text-muted-foreground">
-                                                        {dayAppointments.length} cita(s)
-                                                    </p>
-                                                </button>
-                                            </CardHeader>
-                                            <CardContent className="flex-1 space-y-2 p-2 pt-0">
-                                                {dayAppointments.length === 0 ? (
-                                                    <p className="py-4 text-center text-[11px] text-muted-foreground">
-                                                        Libre
-                                                    </p>
-                                                ) : (
-                                                    dayAppointments.map((appt) => {
-                                                        const style = APPOINTMENT_STATUS_STYLES[appt.status];
-                                                        return (
-                                                            <button
-                                                                key={appt.id}
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setEditingAppointment(appt);
-                                                                    setFormOpen(true);
-                                                                }}
-                                                                className={cn(
-                                                                    'w-full rounded-md border border-l-4 bg-card p-2 text-left transition-colors hover:bg-secondary/50 cursor-pointer',
-                                                                    style.borderClass,
-                                                                )}
-                                                            >
-                                                                <p className="text-[11px] font-semibold tabular-nums">
-                                                                    {formatTime(appt.scheduled_at)}
-                                                                </p>
-                                                                <p className="truncate text-xs font-medium text-foreground">
-                                                                    {appt.patient_name}
-                                                                </p>
-                                                                <span
-                                                                    className={cn(
-                                                                        'mt-1 inline-flex rounded-full border px-1.5 py-0 text-[10px] font-medium',
-                                                                        style.badgeClass,
-                                                                    )}
-                                                                >
-                                                                    {style.label}
-                                                                </span>
-                                                            </button>
-                                                        );
-                                                    })
-                                                )}
-                                            </CardContent>
-                                        </Card>
-                                    );
-                                })}
-                            </div>
                         )}
                     </div>
 
-                    {/* Waiting Room Column */}
-                    <div className="lg:col-span-4 xl:col-span-3">
+                    {/* Right Rail: Mini Calendar + Waiting Room */}
+                    <aside className="w-full space-y-4 lg:w-72 xl:w-80 lg:shrink-0">
+                        <MiniCalendar
+                            selectedDate={date}
+                            busyDates={busyDates}
+                            onSelectDate={(dayKey) => navigate(view === 'month' ? 'day' : view, dayKey)}
+                        />
+
                         <WaitingRoomPanel entries={waitingRoom} />
-                    </div>
+                    </aside>
                 </div>
             </div>
+
+            <AppointmentDetailDialog
+                appointment={detailAppointment}
+                open={detailOpen}
+                onOpenChange={setDetailOpen}
+                statusOptions={statusOptions}
+                canAccessClinical={canAccessClinical}
+                canDelete={canDelete}
+                onStatusChange={handleStatusChange}
+                onReschedule={openReschedule}
+                onReassign={openReassignSlot}
+                onDelete={handleDelete}
+            />
 
             <AppointmentFormDialog
                 open={formOpen}
                 onOpenChange={setFormOpen}
                 appointment={editingAppointment}
                 defaultDate={date}
+                defaultScheduledAt={defaultScheduledAt}
                 doctors={doctors}
                 patients={patients}
+                existingAppointments={appointments}
             />
 
             <WaitlistDialog
@@ -524,6 +756,13 @@ export default function AgendaIndex({
                 doctors={doctors}
                 defaultDate={date}
                 prefilledSlot={prefilledSlot}
+            />
+
+            <CalendarSyncDialog
+                open={syncOpen}
+                onOpenChange={setSyncOpen}
+                syncInfo={syncInfo}
+                onSyncInfoChange={setSyncInfo}
             />
         </AppLayout>
     );

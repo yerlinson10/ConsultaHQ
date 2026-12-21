@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
     'emergency_contact_phone',
     'allergies',
     'background_notes',
+    'general_report',
 ])]
 class Patient extends Model
 {

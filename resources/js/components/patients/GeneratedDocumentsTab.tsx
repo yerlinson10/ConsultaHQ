@@ -64,6 +64,7 @@ export function GeneratedDocumentsTab({ patientId, documents }: GeneratedDocumen
     const filterOptions: Array<{ value: 'all' | GeneratedDocumentItem['type']; label: string }> = [
         { value: 'all', label: 'Todos' },
         { value: 'prescription', label: 'Recetas' },
+        { value: 'medical_report', label: 'Informes' },
         { value: 'lab_order', label: 'Analíticas' },
         { value: 'medical_certificate', label: 'Licencias' },
         { value: 'referral', label: 'Referencias' },

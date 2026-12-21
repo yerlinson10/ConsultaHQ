@@ -63,7 +63,7 @@ class GeneratedDocumentRecorder
                 'urgency' => $metadata['urgency'] ?? null,
                 'referral_reason' => $metadata['referral_reason'] ?? null,
             ], fn ($v) => $v !== null && $v !== ''),
-            ClinicalPdfType::Prescription => array_filter([
+            ClinicalPdfType::Prescription, ClinicalPdfType::MedicalReport => array_filter([
                 'channel' => $metadata['channel'] ?? 'pdf',
                 'recipient_email' => $metadata['recipient_email'] ?? null,
             ], fn ($v) => $v !== null && $v !== ''),

@@ -24,8 +24,10 @@ class AgendaController extends Controller
     {
         Gate::authorize('viewAny', Appointment::class);
 
-        $view = $request->query('view') === 'week' ? 'week' : 'day';
+        $rawView = (string) $request->query('view', 'week');
+        $view = in_array($rawView, ['day', 'week', 'month', 'list'], true) ? $rawView : 'day';
         $dateParam = (string) $request->query('date', now()->toDateString());
+        $doctorFilter = $request->filled('doctor_id') ? (int) $request->query('doctor_id') : null;
 
         try {
             $anchor = Carbon::parse($dateParam)->startOfDay();
@@ -33,7 +35,10 @@ class AgendaController extends Controller
             $anchor = now()->startOfDay();
         }
 
-        if ($view === 'week') {
+        if ($view === 'month') {
+            $rangeStart = $anchor->copy()->startOfMonth()->startOfWeek(Carbon::MONDAY);
+            $rangeEnd = $anchor->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
+        } elseif ($view === 'week') {
             $rangeStart = $anchor->copy()->startOfWeek(Carbon::MONDAY);
             $rangeEnd = $rangeStart->copy()->endOfWeek(Carbon::SUNDAY);
         } else {
@@ -47,9 +52,23 @@ class AgendaController extends Controller
                 'doctor:id,name',
             ])
             ->whereBetween('scheduled_at', [$rangeStart, $rangeEnd])
+            ->when($doctorFilter !== null, fn ($q) => $q->where('doctor_id', $doctorFilter))
             ->orderBy('scheduled_at')
             ->get()
             ->map(fn (Appointment $a) => $this->serializeAppointment($a));
+
+        // Lightweight date dots for the mini-calendar covering the anchor month (± 7 days padding)
+        $miniStart = $anchor->copy()->startOfMonth()->subDays(7)->startOfDay();
+        $miniEnd = $anchor->copy()->endOfMonth()->addDays(7)->endOfDay();
+        $busyDates = Appointment::query()
+            ->whereBetween('scheduled_at', [$miniStart, $miniEnd])
+            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->when($doctorFilter !== null, fn ($q) => $q->where('doctor_id', $doctorFilter))
+            ->get(['scheduled_at'])
+            ->map(fn (Appointment $a) => $a->scheduled_at->toDateString())
+            ->unique()
+            ->values()
+            ->all();
 
         $waitingRoom = Appointment::query()
             ->with([
@@ -97,18 +116,30 @@ class AgendaController extends Controller
                 'document_id' => $p->document_id,
             ]);
 
+        $user = $request->user();
+        $feedToken = $user?->calendar_feed_token;
+        $feedUrl = $feedToken ? route('calendar.feed', ['token' => $feedToken]) : null;
+
         return Inertia::render('Agenda/Index', [
             'view' => $view,
             'date' => $anchor->toDateString(),
             'rangeStart' => $rangeStart->toDateString(),
             'rangeEnd' => $rangeEnd->toDateString(),
             'appointments' => $appointments,
+            'busyDates' => $busyDates,
+            'selectedDoctorId' => $doctorFilter,
             'waitingRoom' => $waitingRoom,
             'waitlist' => $waitlist,
             'doctors' => $doctors,
             'patients' => $patients,
             'statusOptions' => AppointmentStatus::options(),
-            'canDelete' => (bool) $request->user()?->isDoctor(),
+            'canDelete' => (bool) $user?->isDoctor(),
+            'calendarSync' => [
+                'enabled' => $feedToken !== null,
+                'feed_url' => $feedUrl,
+                'webcal_url' => $feedUrl ? preg_replace('/^https?:\/\//i', 'webcal://', $feedUrl) : null,
+                'created_at' => $user?->calendar_feed_created_at?->toIso8601String(),
+            ],
         ]);
     }
 

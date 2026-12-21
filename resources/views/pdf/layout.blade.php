@@ -154,6 +154,24 @@
             color: var(--ink-soft);
             white-space: pre-wrap;
         }
+        .rich-content p {
+            margin: 0 0 6px 0;
+        }
+        .rich-content p:last-child {
+            margin-bottom: 0;
+        }
+        .rich-content ul,
+        .rich-content ol {
+            margin: 4px 0 8px 18px;
+            padding: 0;
+        }
+        .rich-content h3,
+        .rich-content h4 {
+            margin: 12px 0 4px 0;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: var(--accent);
+        }
         .rich-text {
             white-space: normal;
         }

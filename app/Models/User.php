@@ -28,8 +28,10 @@ use Illuminate\Support\Facades\Storage;
     'specialty',
     'signature_path',
     'stamp_path',
+    'calendar_feed_token',
+    'calendar_feed_created_at',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'calendar_feed_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -47,6 +49,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
+            'calendar_feed_created_at' => 'datetime',
         ];
     }
 

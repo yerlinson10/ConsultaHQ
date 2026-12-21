@@ -2,16 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ClinicalPdfType;
 use App\Enums\DocumentCategory;
 use App\Http\Requests\StorePatientRequest;
 use App\Http\Requests\UpdatePatientRequest;
+use App\Models\Consultation;
 use App\Models\GeneratedDocument;
 use App\Models\Patient;
 use App\Models\PatientDocument;
+use App\Services\GotenbergPdfService;
+use App\Support\ClinicalPdfPayloadBuilder;
+use App\Support\GeneratedDocumentRecorder;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -139,6 +147,26 @@ class PatientController extends Controller
                 ->all()
             : [];
 
+        $consultations = $canViewClinical
+            ? $patient->consultations()
+                ->with(['doctor:id,name', 'prescription.items:id,prescription_id,medication'])
+                ->latest('created_at')
+                ->latest('id')
+                ->get()
+                ->map(fn (Consultation $c) => [
+                    'id' => $c->id,
+                    'doctor_name' => $c->doctor?->name ?? '—',
+                    'chief_complaint' => RichText::plainText($c->chief_complaint),
+                    'diagnosis' => RichText::plainText($c->diagnosis),
+                    'observations' => RichText::plainText($c->observations),
+                    'prescription_count' => $c->prescription?->items->count() ?? 0,
+                    'created_at' => $c->created_at?->toIso8601String(),
+                    'url' => route('consultations.show', $c),
+                    'report_pdf_url' => route('consultations.pdf', [$c, 'medical_report']),
+                ])
+                ->all()
+            : [];
+
         return Inertia::render('Patients/Show', [
             'patient' => [
                 'id' => $patient->id,
@@ -156,10 +184,12 @@ class PatientController extends Controller
                 'emergency_contact_phone' => $patient->emergency_contact_phone,
                 'allergies' => $patient->allergies ?? [],
                 'background_notes' => $canViewClinical ? $patient->background_notes : null,
+                'general_report' => $canViewClinical ? RichText::plainText($patient->general_report) : null,
                 'created_at' => $patient->created_at?->toIso8601String(),
                 'updated_at' => $patient->updated_at?->toIso8601String(),
             ],
             'documents' => $documents,
+            'consultations' => $consultations,
             'generatedDocuments' => $generatedDocuments,
             'documentCategories' => DocumentCategory::options(),
             'can' => [
@@ -195,5 +225,125 @@ class PatientController extends Controller
         return redirect()
             ->route('patients.index')
             ->with('success', 'Paciente eliminado del directorio.');
+    }
+
+    public function updateGeneralReport(Request $request, Patient $patient): RedirectResponse
+    {
+        Gate::authorize('update', $patient);
+        abort_unless($request->user()?->canAccessClinicalData(), 403);
+
+        $validated = $request->validate([
+            'general_report' => ['nullable', 'string', 'max:50000'],
+        ]);
+
+        $patient->update([
+            'general_report' => isset($validated['general_report']) && trim($validated['general_report']) !== ''
+                ? trim($validated['general_report'])
+                : null,
+        ]);
+
+        return back()->with('success', 'Informe médico general actualizado.');
+    }
+
+    public function syncGeneralReport(Request $request, Patient $patient): RedirectResponse
+    {
+        Gate::authorize('view', $patient);
+        abort_unless($request->user()?->canAccessClinicalData(), 403);
+
+        $consultations = $patient->consultations()
+            ->with('doctor:id,name')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        $blocks = [];
+        foreach ($consultations as $consultation) {
+            $lines = [
+                '--- Consulta del '.($consultation->created_at?->format('d/m/Y') ?? '—').' ('.($consultation->doctor?->name ?? 'Médico').') ---',
+            ];
+            if ($text = RichText::plainText($consultation->chief_complaint)) {
+                $lines[] = "Motivo: {$text}";
+            }
+            if ($text = RichText::plainText($consultation->symptoms)) {
+                $lines[] = "Síntomas: {$text}";
+            }
+            if ($text = RichText::plainText($consultation->diagnosis)) {
+                $lines[] = "Diagnóstico: {$text}";
+            }
+            if ($text = RichText::plainText($consultation->observations)) {
+                $lines[] = "Informe / Evolución:\n{$text}";
+            }
+            $blocks[] = implode("\n", $lines);
+        }
+
+        $patient->update([
+            'general_report' => $blocks === [] ? null : implode("\n\n", $blocks),
+        ]);
+
+        return back()->with('success', 'Informe médico general sincronizado desde las consultas.');
+    }
+
+    public function generalReportPdf(
+        Request $request,
+        Patient $patient,
+        GotenbergPdfService $pdfService,
+    ): HttpResponse {
+        Gate::authorize('view', $patient);
+        abort_unless($request->user()?->canAccessClinicalData(), 403);
+
+        $doctor = $request->user();
+        $viewData = [
+            'documentTitle' => 'Informe médico general',
+            'issuedAt' => now()->format('d/m/Y'),
+            'validUntil' => now()->addDays(30)->format('d/m/Y'),
+            'doctor' => [
+                'name' => $doctor->name,
+                'email' => $doctor->email,
+                'clinic_name' => $doctor->clinic_name,
+                'clinic_address' => $doctor->clinic_address,
+                'clinic_phone' => $doctor->clinic_phone,
+                'specialty' => $doctor->specialty,
+                'license_number' => $doctor->license_number,
+                'signature_data_uri' => $doctor->signatureDataUri(),
+                'stamp_data_uri' => $doctor->stampDataUri(),
+            ],
+            'patient' => [
+                'full_name' => $patient->full_name,
+                'document_id' => $patient->document_id,
+                'birth_date' => $patient->birth_date?->format('d/m/Y'),
+                'age' => $patient->birth_date ? $patient->birth_date->age.' años' : null,
+                'phone' => $patient->phone,
+                'email' => $patient->email,
+                'allergies' => $patient->allergies ?? [],
+                'background_notes' => $patient->background_notes,
+            ],
+            'generalReport' => $patient->general_report,
+        ];
+
+        $pdfBytes = $pdfService->renderView('pdf.patient-general-report', $viewData);
+        $filename = 'informe-general-'.Str::slug($patient->full_name).'.pdf';
+
+        // Store in patient's emitted documents history if patient has at least one consultation or standalone.
+        $storagePath = "generated-documents/{$patient->id}/".Str::uuid().'.pdf';
+        \Illuminate\Support\Facades\Storage::disk(GeneratedDocumentRecorder::PRIVATE_DISK)->put($storagePath, $pdfBytes);
+        GeneratedDocument::query()->create([
+            'patient_id' => $patient->id,
+            'consultation_id' => $patient->consultations()->latest('id')->value('id'),
+            'generated_by' => $doctor->id,
+            'type' => ClinicalPdfType::MedicalReport,
+            'title' => 'Informe médico general — '.now()->format('d/m/Y'),
+            'file_path' => $storagePath,
+            'file_size' => strlen($pdfBytes),
+            'metadata' => ['scope' => 'general'],
+            'emitted_at' => now(),
+        ]);
+
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

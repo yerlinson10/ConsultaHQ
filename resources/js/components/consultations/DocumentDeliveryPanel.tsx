@@ -30,7 +30,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { DoctorClinicInfo, WorkspacePatient } from '@/types';
 
-type PdfDocType = 'prescription' | 'lab_order' | 'medical_certificate' | 'referral';
+type PdfDocType =
+    | 'prescription'
+    | 'medical_report'
+    | 'lab_order'
+    | 'medical_certificate'
+    | 'referral';
 
 interface DocumentDeliveryPanelProps {
     consultationId: number | null;
@@ -40,6 +45,7 @@ interface DocumentDeliveryPanelProps {
 
 const PDF_OPTIONS: { value: PdfDocType; label: string }[] = [
     { value: 'prescription', label: 'Receta médica' },
+    { value: 'medical_report', label: 'Informe médico' },
     { value: 'lab_order', label: 'Orden de analíticas / estudios' },
     { value: 'medical_certificate', label: 'Certificado / Licencia médica' },
     { value: 'referral', label: 'Referencia médica' },

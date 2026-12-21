@@ -88,6 +88,7 @@ export interface PatientDetail {
     emergency_contact_phone: string | null;
     allergies: string[];
     background_notes: string | null;
+    general_report: string | null;
     created_at: string | null;
     updated_at: string | null;
 }
@@ -174,6 +175,15 @@ export interface StatusOption {
     label: string;
 }
 
+export type AgendaViewMode = 'day' | 'week' | 'month' | 'list';
+
+export interface CalendarSyncInfo {
+    enabled: boolean;
+    feed_url: string | null;
+    webcal_url: string | null;
+    created_at: string | null;
+}
+
 export type MedicalTemplateTypeValue = 'consultation_note' | 'prescription_combo' | 'lab_order';
 
 export interface MedicalTemplateTypeOption {
@@ -254,7 +264,7 @@ export interface DoctorClinicInfo {
 export interface GeneratedDocumentItem {
     id: number;
     consultation_id: number | null;
-    type: 'prescription' | 'lab_order' | 'medical_certificate' | 'referral';
+    type: 'prescription' | 'lab_order' | 'medical_certificate' | 'referral' | 'medical_report';
     type_label: string;
     title: string;
     file_size: number;
@@ -263,4 +273,16 @@ export interface GeneratedDocumentItem {
     emitted_at: string | null;
     preview_url: string;
     download_url: string;
+}
+
+export interface PatientConsultationSummary {
+    id: number;
+    doctor_name: string;
+    chief_complaint: string | null;
+    diagnosis: string | null;
+    observations: string | null;
+    prescription_count: number;
+    created_at: string | null;
+    url: string;
+    report_pdf_url: string;
 }

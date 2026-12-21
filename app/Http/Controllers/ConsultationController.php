@@ -12,6 +12,7 @@ use App\Models\MedicalTemplate;
 use App\Models\Patient;
 use App\Models\PatientDocument;
 use App\Models\Prescription;
+use App\Support\RichText;
 use App\Support\RichTextSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -83,6 +84,31 @@ class ConsultationController extends Controller
             ]);
 
             $this->syncPrescription($consultation, $request);
+
+            // Auto-append consultation summary to the patient's general medical report.
+            $patient = Patient::query()->find($consultation->patient_id);
+            if ($patient && ($consultation->diagnosis || $consultation->observations)) {
+                $lines = [
+                    '--- Consulta del '.now()->format('d/m/Y').' ('.$doctor->name.') ---',
+                ];
+                if ($text = RichText::plainText($consultation->chief_complaint)) {
+                    $lines[] = "Motivo: {$text}";
+                }
+                if ($text = RichText::plainText($consultation->symptoms)) {
+                    $lines[] = "Síntomas: {$text}";
+                }
+                if ($text = RichText::plainText($consultation->diagnosis)) {
+                    $lines[] = "Diagnóstico: {$text}";
+                }
+                if ($text = RichText::plainText($consultation->observations)) {
+                    $lines[] = "Informe / Evolución:\n{$text}";
+                }
+                $entry = implode("\n", $lines);
+                $existingReport = trim((string) $patient->general_report);
+                $patient->update([
+                    'general_report' => $existingReport !== '' ? "{$existingReport}\n\n{$entry}" : $entry,
+                ]);
+            }
 
             if ($appointmentId !== null) {
                 $appointment = Appointment::query()->find($appointmentId);
@@ -251,10 +277,10 @@ class ConsultationController extends Controller
             ->map(fn (Consultation $c) => [
                 'id' => $c->id,
                 'doctor_name' => $c->doctor?->name ?? '—',
-                'chief_complaint' => $c->chief_complaint,
-                'symptoms' => $c->symptoms,
-                'diagnosis' => $c->diagnosis,
-                'observations' => $c->observations,
+                'chief_complaint' => RichText::plainText($c->chief_complaint),
+                'symptoms' => RichText::plainText($c->symptoms),
+                'diagnosis' => RichText::plainText($c->diagnosis),
+                'observations' => RichText::plainText($c->observations),
                 'created_at' => $c->created_at?->toIso8601String(),
                 'prescription_notes' => $c->prescription?->notes,
                 'prescription_items' => $c->prescription?->items->map(fn ($item) => [

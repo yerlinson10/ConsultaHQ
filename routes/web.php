@@ -3,6 +3,7 @@
 use App\Enums\AppointmentStatus;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\CalendarSyncController;
 use App\Http\Controllers\ClinicalPdfController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\GeneratedDocumentController;
@@ -28,6 +29,11 @@ Route::get('/', function (Request $request) {
         ? redirect('/dashboard')
         : redirect('/login');
 })->name('home');
+
+// Public token-authenticated RFC 5545 iCalendar subscription feed for Google & Apple Calendar
+Route::get('/calendar/feed/{token}.ics', [CalendarSyncController::class, 'feed'])
+    ->where('token', '[A-Za-z0-9]+')
+    ->name('calendar.feed');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
@@ -83,6 +89,15 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/appointments/{appointment}', [AgendaController::class, 'destroy'])
         ->middleware('can:delete,appointment')
         ->name('appointments.destroy');
+    Route::get('/appointments/{appointment}/ics', [CalendarSyncController::class, 'downloadAppointmentIcs'])
+        ->middleware('can:viewAny,'.Appointment::class)
+        ->name('appointments.ics');
+    Route::post('/agenda/calendar-sync/token', [CalendarSyncController::class, 'generateToken'])
+        ->middleware('can:viewAny,'.Appointment::class)
+        ->name('agenda.calendar-sync.generate');
+    Route::delete('/agenda/calendar-sync/token', [CalendarSyncController::class, 'revokeToken'])
+        ->middleware('can:viewAny,'.Appointment::class)
+        ->name('agenda.calendar-sync.revoke');
 
     Route::post('/waitlist', [WaitlistController::class, 'store'])
         ->name('waitlist.store');
@@ -183,6 +198,13 @@ Route::middleware('auth')->group(function (): void {
             ->name('patients.generated-documents.download');
         Route::delete('/patients/{patient}/generated-documents/{generatedDocument}', [GeneratedDocumentController::class, 'destroy'])
             ->name('patients.generated-documents.destroy');
+
+        Route::put('/patients/{patient}/general-report', [PatientController::class, 'updateGeneralReport'])
+            ->name('patients.general-report.update');
+        Route::post('/patients/{patient}/general-report/sync', [PatientController::class, 'syncGeneralReport'])
+            ->name('patients.general-report.sync');
+        Route::get('/patients/{patient}/general-report/pdf', [PatientController::class, 'generalReportPdf'])
+            ->name('patients.general-report.pdf');
 
         Route::get('/settings', [SettingsController::class, 'index'])
             ->middleware('can:viewAny,'.AuditLog::class)
