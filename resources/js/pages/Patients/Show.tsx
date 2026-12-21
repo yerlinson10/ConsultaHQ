@@ -9,6 +9,7 @@ import {
     Pencil,
     Phone,
     Shield,
+    Stethoscope,
     Trash2,
     User,
     UserRoundPlus,
@@ -84,6 +85,14 @@ export default function PatientsShow({
                             <span className="hidden sm:inline">Directorio</span>
                         </Link>
                     </Button>
+                    {can.view_clinical && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={`/patients/${patient.id}/consultations/create`}>
+                                <Stethoscope className="h-4 w-4" />
+                                <span className="hidden sm:inline">Nueva consulta</span>
+                            </Link>
+                        </Button>
+                    )}
                     {can.update && (
                         <Button size="sm" onClick={() => setEditOpen(true)}>
                             <Pencil className="h-4 w-4" />

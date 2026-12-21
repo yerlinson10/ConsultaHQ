@@ -173,3 +173,80 @@ export interface StatusOption {
     value: AppointmentStatusValue;
     label: string;
 }
+
+export type MedicalTemplateTypeValue = 'consultation_note' | 'prescription_combo' | 'lab_order';
+
+export interface MedicalTemplateTypeOption {
+    value: MedicalTemplateTypeValue;
+    label: string;
+}
+
+export interface PrescriptionItemDraft {
+    medication: string;
+    dosage: string;
+    frequency: string;
+    duration: string;
+    instructions: string;
+}
+
+export interface MedicalTemplateContent {
+    chief_complaint?: string;
+    symptoms?: string;
+    diagnosis?: string;
+    observations?: string;
+    notes?: string;
+    items?: PrescriptionItemDraft[];
+    studies?: string[];
+    instructions?: string;
+}
+
+export interface MedicalTemplateItem {
+    id: number;
+    type: MedicalTemplateTypeValue;
+    type_label: string;
+    name: string;
+    content: MedicalTemplateContent;
+    updated_at: string | null;
+}
+
+export interface ConsultationTimelineItem {
+    id: number;
+    doctor_name: string;
+    chief_complaint: string | null;
+    symptoms: string | null;
+    diagnosis: string | null;
+    observations: string | null;
+    created_at: string | null;
+    prescription_notes: string | null;
+    prescription_items: PrescriptionItemDraft[];
+}
+
+export interface ActiveConsultationData {
+    id: number;
+    appointment_id: number | null;
+    chief_complaint: string;
+    symptoms: string;
+    diagnosis: string;
+    observations: string;
+    prescription_notes: string;
+    prescription_items: PrescriptionItemDraft[];
+    updated_at: string | null;
+}
+
+export interface WorkspacePatient {
+    id: number;
+    full_name: string;
+    document_id: string | null;
+    birth_date: string | null;
+    phone: string | null;
+    email: string | null;
+    insurance_provider: string | null;
+    allergies: string[];
+    background_notes: string | null;
+}
+
+export interface DoctorClinicInfo {
+    name: string;
+    clinic_name: string;
+    specialty: string | null;
+}

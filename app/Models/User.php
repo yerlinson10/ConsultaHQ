@@ -12,8 +12,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
-#[Fillable(['name', 'email', 'password', 'role', 'role_id', 'is_active', 'license_number'])]
+#[Fillable([
+    'name',
+    'email',
+    'password',
+    'role',
+    'role_id',
+    'is_active',
+    'license_number',
+    'clinic_name',
+    'clinic_address',
+    'clinic_phone',
+    'specialty',
+    'signature_path',
+    'stamp_path',
+])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -68,6 +83,33 @@ class User extends Authenticatable
     public function canAccessClinicalData(): bool
     {
         return $this->is_active && $this->role->canAccessClinicalData();
+    }
+
+    public function signatureDataUri(): ?string
+    {
+        return $this->fileToDataUri($this->signature_path);
+    }
+
+    public function stampDataUri(): ?string
+    {
+        return $this->fileToDataUri($this->stamp_path);
+    }
+
+    private function fileToDataUri(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path)) {
+            return null;
+        }
+
+        $contents = $disk->get($path);
+        $mime = $disk->mimeType($path) ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode($contents);
     }
 
     /**

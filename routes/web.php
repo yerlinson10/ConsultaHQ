@@ -3,14 +3,19 @@
 use App\Enums\AppointmentStatus;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\ClinicalPdfController;
+use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\MedicalTemplateController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDocumentController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WaitlistController;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\ClinicalRecord;
-use App\Models\DocumentTemplate;
+use App\Models\Consultation;
 use App\Models\MedicalReport;
+use App\Models\MedicalTemplate;
 use App\Models\Patient;
 use App\Models\Payment;
 use Illuminate\Http\Request;
@@ -50,9 +55,9 @@ Route::middleware('auth')->group(function (): void {
 
         $clinicalStats = $user->canAccessClinicalData()
             ? [
-                'clinical_records' => ClinicalRecord::query()->count(),
+                'clinical_records' => Consultation::query()->count() + ClinicalRecord::query()->count(),
                 'medical_reports' => MedicalReport::query()->count(),
-                'active_templates' => DocumentTemplate::query()->where('is_active', true)->count(),
+                'active_templates' => MedicalTemplate::query()->where('doctor_id', $user->id)->count(),
             ]
             : null;
 
@@ -137,34 +142,43 @@ Route::middleware('auth')->group(function (): void {
     })->middleware('can:viewAny,'.Payment::class)->name('billing');
 
     Route::middleware('role.doctor')->group(function (): void {
-        Route::get('/templates', function () {
-            $templates = DocumentTemplate::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'category', 'is_active', 'updated_at']);
+        Route::get('/templates', [MedicalTemplateController::class, 'index'])
+            ->middleware('can:viewAny,'.MedicalTemplate::class)
+            ->name('templates');
+        Route::post('/templates', [MedicalTemplateController::class, 'store'])
+            ->middleware('can:create,'.MedicalTemplate::class)
+            ->name('templates.store');
+        Route::put('/templates/{medicalTemplate}', [MedicalTemplateController::class, 'update'])
+            ->middleware('can:update,medicalTemplate')
+            ->name('templates.update');
+        Route::delete('/templates/{medicalTemplate}', [MedicalTemplateController::class, 'destroy'])
+            ->middleware('can:delete,medicalTemplate')
+            ->name('templates.destroy');
 
-            return Inertia::render('Templates', [
-                'templates' => $templates,
-            ]);
-        })->middleware('can:viewAny,'.DocumentTemplate::class)->name('templates');
+        Route::get('/appointments/{appointment}/consultation', [ConsultationController::class, 'openForAppointment'])
+            ->name('appointments.consultation');
+        Route::get('/patients/{patient}/consultations/create', [ConsultationController::class, 'createForPatient'])
+            ->name('patients.consultations.create');
+        Route::post('/consultations', [ConsultationController::class, 'store'])
+            ->name('consultations.store');
+        Route::get('/consultations/{consultation}', [ConsultationController::class, 'show'])
+            ->name('consultations.show');
+        Route::put('/consultations/{consultation}', [ConsultationController::class, 'update'])
+            ->name('consultations.update');
+        Route::post('/patients/{patient}/prescriptions/duplicate-latest', [ConsultationController::class, 'duplicateLatestPrescription'])
+            ->name('patients.prescriptions.duplicate-latest');
 
-        Route::get('/settings', function () {
-            $recentLogs = AuditLog::query()
-                ->with('user:id,name,role')
-                ->latest()
-                ->limit(20)
-                ->get()
-                ->map(fn (AuditLog $log) => [
-                    'id' => $log->id,
-                    'user_name' => $log->user?->name ?? 'Sistema',
-                    'action' => $log->action->value,
-                    'auditable_type' => class_basename($log->auditable_type),
-                    'auditable_id' => $log->auditable_id,
-                    'created_at' => $log->created_at?->toIso8601String(),
-                ]);
+        Route::get('/consultations/{consultation}/pdf/{type}', [ClinicalPdfController::class, 'show'])
+            ->name('consultations.pdf');
+        Route::post('/consultations/{consultation}/pdf/{type}/email', [ClinicalPdfController::class, 'sendEmail'])
+            ->name('consultations.pdf.email');
 
-            return Inertia::render('Settings', [
-                'recentLogs' => $recentLogs,
-            ]);
-        })->middleware('can:viewAny,'.AuditLog::class)->name('settings');
+        Route::get('/settings', [SettingsController::class, 'index'])
+            ->middleware('can:viewAny,'.AuditLog::class)
+            ->name('settings');
+        Route::post('/settings/profile', [SettingsController::class, 'updateProfile'])
+            ->name('settings.profile.update');
+        Route::get('/settings/profile-asset/{type}', [SettingsController::class, 'asset'])
+            ->name('settings.profile-asset');
     });
 });

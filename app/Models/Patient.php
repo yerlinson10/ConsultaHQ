@@ -53,6 +53,16 @@ class Patient extends Model
         return $this->hasMany(ClinicalRecord::class);
     }
 
+    public function consultations(): HasMany
+    {
+        return $this->hasMany(Consultation::class);
+    }
+
+    public function prescriptions(): HasMany
+    {
+        return $this->hasMany(Prescription::class);
+    }
+
     public function medicalReports(): HasMany
     {
         return $this->hasMany(MedicalReport::class);

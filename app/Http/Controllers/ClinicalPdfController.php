@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\ClinicalPdfType;
+use App\Jobs\SendClinicalDocumentEmailJob;
+use App\Models\Consultation;
+use App\Services\GotenbergPdfService;
+use App\Support\ClinicalPdfPayloadBuilder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
+
+class ClinicalPdfController extends Controller
+{
+    public function show(
+        Request $request,
+        Consultation $consultation,
+        string $type,
+        GotenbergPdfService $pdfService,
+    ): Response {
+        Gate::authorize('view', $consultation);
+
+        $pdfType = ClinicalPdfType::tryFrom($type);
+        abort_if($pdfType === null, 404);
+
+        $viewData = ClinicalPdfPayloadBuilder::build($consultation, $pdfType, $request->query());
+        $filename = ClinicalPdfPayloadBuilder::filename($consultation, $pdfType);
+        $pdfBytes = $pdfService->renderView($pdfType->viewName(), $viewData);
+
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function sendEmail(
+        Request $request,
+        Consultation $consultation,
+        string $type,
+    ): RedirectResponse {
+        Gate::authorize('view', $consultation);
+
+        $pdfType = ClinicalPdfType::tryFrom($type);
+        abort_if($pdfType === null, 404);
+
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'message' => ['nullable', 'string', 'max:1000'],
+            'studies' => ['nullable', 'array'],
+            'other_studies' => ['nullable', 'string', 'max:1000'],
+            'instructions' => ['nullable', 'string', 'max:1000'],
+            'rest_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'start_date' => ['nullable', 'date'],
+            'certificate_notes' => ['nullable', 'string', 'max:1000'],
+            'referred_to' => ['nullable', 'string', 'max:255'],
+            'urgency' => ['nullable', 'in:normal,urgente'],
+            'referral_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        SendClinicalDocumentEmailJob::dispatch(
+            consultationId: $consultation->id,
+            documentType: $pdfType->value,
+            recipientEmail: $validated['email'],
+            payload: $validated,
+            customMessage: $validated['message'] ?? null,
+        );
+
+        return back()->with(
+            'success',
+            "Envío de «{$pdfType->label()}» encolado para {$validated['email']}.",
+        );
+    }
+}

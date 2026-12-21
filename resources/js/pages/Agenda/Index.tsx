@@ -9,6 +9,7 @@ import {
     Clock,
     ListChecks,
     Plus,
+    Stethoscope,
     Trash2,
 } from 'lucide-react';
 import { AppointmentFormDialog } from '@/components/agenda/AppointmentFormDialog';
@@ -93,7 +94,8 @@ export default function AgendaIndex({
     statusOptions,
     canDelete,
 }: AgendaIndexProps) {
-    const { flash, errors } = usePage<SharedPageProps>().props;
+    const { auth, flash, errors } = usePage<SharedPageProps>().props;
+    const canAccessClinical = Boolean(auth.user?.can_access_clinical);
     const [formOpen, setFormOpen] = useState(false);
     const [editingAppointment, setEditingAppointment] = useState<AgendaAppointment | null>(null);
     const [waitlistOpen, setWaitlistOpen] = useState(false);
@@ -354,6 +356,15 @@ export default function AgendaIndex({
                                                                 </option>
                                                             ))}
                                                         </select>
+
+                                                        {canAccessClinical && (
+                                                            <Button asChild size="sm">
+                                                                <Link href={`/appointments/${appt.id}/consultation`}>
+                                                                    <Stethoscope className="h-3.5 w-3.5" />
+                                                                    Consulta
+                                                                </Link>
+                                                            </Button>
+                                                        )}
 
                                                         {appt.status === 'cancelled' && (
                                                             <Button
