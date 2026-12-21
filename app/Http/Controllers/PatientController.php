@@ -11,9 +11,11 @@ use App\Models\GeneratedDocument;
 use App\Models\Patient;
 use App\Models\PatientDocument;
 use App\Services\GotenbergPdfService;
+use App\Services\PatientGeneralReportService;
 use App\Support\ClinicalPdfPayloadBuilder;
 use App\Support\GeneratedDocumentRecorder;
 use App\Support\RichText;
+use App\Support\RichTextSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -161,11 +163,14 @@ class PatientController extends Controller
                     'observations' => RichText::plainText($c->observations),
                     'prescription_count' => $c->prescription?->items->count() ?? 0,
                     'created_at' => $c->created_at?->toIso8601String(),
+                    'general_report_synced_at' => $c->general_report_synced_at?->toIso8601String(),
                     'url' => route('consultations.show', $c),
                     'report_pdf_url' => route('consultations.pdf', [$c, 'medical_report']),
                 ])
                 ->all()
             : [];
+
+        $patient->loadMissing('generalReportUpdatedBy:id,name');
 
         return Inertia::render('Patients/Show', [
             'patient' => [
@@ -184,7 +189,15 @@ class PatientController extends Controller
                 'emergency_contact_phone' => $patient->emergency_contact_phone,
                 'allergies' => $patient->allergies ?? [],
                 'background_notes' => $canViewClinical ? $patient->background_notes : null,
-                'general_report' => $canViewClinical ? RichText::plainText($patient->general_report) : null,
+                'general_report' => $canViewClinical && $patient->general_report !== null
+                    ? RichTextSanitizer::toHtml($patient->general_report)
+                    : null,
+                'general_report_version' => $canViewClinical ? (int) $patient->general_report_version : 0,
+                'general_report_updated_at' => $canViewClinical ? $patient->general_report_updated_at?->toIso8601String() : null,
+                'general_report_updated_by_name' => $canViewClinical ? $patient->generalReportUpdatedBy?->name : null,
+                'unsynced_consultations_count' => $canViewClinical
+                    ? $patient->consultations()->whereNull('general_report_synced_at')->count()
+                    : 0,
                 'created_at' => $patient->created_at?->toIso8601String(),
                 'updated_at' => $patient->updated_at?->toIso8601String(),
             ],
@@ -227,60 +240,77 @@ class PatientController extends Controller
             ->with('success', 'Paciente eliminado del directorio.');
     }
 
-    public function updateGeneralReport(Request $request, Patient $patient): RedirectResponse
-    {
+    public function updateGeneralReport(
+        Request $request,
+        Patient $patient,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
         Gate::authorize('update', $patient);
         abort_unless($request->user()?->canAccessClinicalData(), 403);
 
         $validated = $request->validate([
             'general_report' => ['nullable', 'string', 'max:50000'],
+            'general_report_version' => ['required', 'integer', 'min:0'],
         ]);
 
-        $patient->update([
-            'general_report' => isset($validated['general_report']) && trim($validated['general_report']) !== ''
-                ? trim($validated['general_report'])
-                : null,
-        ]);
+        $result = $reportService->updateManually(
+            $patient,
+            $validated['general_report'] ?? null,
+            (int) $validated['general_report_version'],
+            $request->user(),
+        );
+
+        if ($result['conflict']) {
+            $latestPatient = $result['patient'];
+            $updatedBy = $latestPatient->generalReportUpdatedBy?->name ?? 'otro usuario o una consulta finalizada';
+
+            return back()->withErrors([
+                'general_report_conflict' => "El informe fue modificado por {$updatedBy} mientras editabas. Revisa la versión más reciente para combinar o decidir qué conservar.",
+            ]);
+        }
 
         return back()->with('success', 'Informe médico general actualizado.');
     }
 
-    public function syncGeneralReport(Request $request, Patient $patient): RedirectResponse
-    {
+    public function syncGeneralReport(
+        Request $request,
+        Patient $patient,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
         Gate::authorize('view', $patient);
         abort_unless($request->user()?->canAccessClinicalData(), 403);
 
-        $consultations = $patient->consultations()
-            ->with('doctor:id,name')
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
+        $result = $reportService->syncPendingConsultations($patient, $request->user());
 
-        $blocks = [];
-        foreach ($consultations as $consultation) {
-            $lines = [
-                '--- Consulta del '.($consultation->created_at?->format('d/m/Y') ?? '—').' ('.($consultation->doctor?->name ?? 'Médico').') ---',
-            ];
-            if ($text = RichText::plainText($consultation->chief_complaint)) {
-                $lines[] = "Motivo: {$text}";
-            }
-            if ($text = RichText::plainText($consultation->symptoms)) {
-                $lines[] = "Síntomas: {$text}";
-            }
-            if ($text = RichText::plainText($consultation->diagnosis)) {
-                $lines[] = "Diagnóstico: {$text}";
-            }
-            if ($text = RichText::plainText($consultation->observations)) {
-                $lines[] = "Informe / Evolución:\n{$text}";
-            }
-            $blocks[] = implode("\n", $lines);
+        if ($result['appended_count'] === 0) {
+            return back()->with('success', 'El informe médico general ya está al día con todas las consultas.');
         }
 
-        $patient->update([
-            'general_report' => $blocks === [] ? null : implode("\n\n", $blocks),
-        ]);
+        $count = $result['appended_count'];
+        $label = $count === 1 ? '1 consulta pendiente' : "{$count} consultas pendientes";
 
-        return back()->with('success', 'Informe médico general sincronizado desde las consultas.');
+        return back()->with('success', "Se agregó {$label} al informe sin borrar el contenido existente.");
+    }
+
+    public function appendConsultationToGeneralReport(
+        Request $request,
+        Patient $patient,
+        Consultation $consultation,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
+        Gate::authorize('update', $patient);
+        abort_unless($request->user()?->canAccessClinicalData(), 403);
+        abort_unless($consultation->patient_id === $patient->id, 404);
+
+        $result = $reportService->reappendConsultation($patient, $consultation, $request->user());
+
+        if (! $result['appended']) {
+            return back()->with('error', 'La consulta seleccionada no tiene contenido clínico para agregar al informe.');
+        }
+
+        $date = ($consultation->created_at ?? now())->format('d/m/Y');
+
+        return back()->with('success', "Se volvió a agregar la información de la consulta del {$date} al final del informe.");
     }
 
     public function generalReportPdf(

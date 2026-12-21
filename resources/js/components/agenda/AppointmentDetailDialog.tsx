@@ -69,7 +69,11 @@ export function AppointmentDetailDialog({
     const endDate = new Date(
         new Date(appointment.scheduled_at).getTime() + (appointment.duration_minutes || 30) * 60000,
     );
-    const endTime = formatTime(endDate.toISOString());
+    const endTime = endDate.toLocaleTimeString('es-ES', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    });
     const dateHeading = formatDayHeading(getDateKey(appointment.scheduled_at));
 
     const nextStepAction: {

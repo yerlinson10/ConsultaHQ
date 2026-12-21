@@ -87,7 +87,7 @@ class DoctorSettingsAndPdfTest extends TestCase
         $stamp = UploadedFile::fake()->image('sello.png', 120, 120);
 
         $this->actingAs($this->doctor)
-            ->post('/settings/profile', [
+            ->post('/settings/clinic', [
                 'clinic_name' => 'Centro Médico Vida',
                 'clinic_address' => 'Calle Central 55',
                 'clinic_phone' => '809-555-9999',
@@ -121,7 +121,7 @@ class DoctorSettingsAndPdfTest extends TestCase
 
         // Secretaria strictly blocked
         $this->actingAs($this->secretaria)
-            ->post('/settings/profile', ['clinic_name' => 'Bloqueado'])
+            ->post('/settings/clinic', ['clinic_name' => 'Bloqueado'])
             ->assertForbidden();
         $this->actingAs($this->secretaria)
             ->get('/settings/profile-asset/signature')

@@ -1,24 +1,30 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { Plus } from 'lucide-react';
 import {
     formatTime,
     getDateKey,
     getDayNumber,
+    getDaySchedule,
+    getMinutesFromMidnight,
     getMonthGridDays,
     getTodayKey,
+    isDayEnabledInSchedule,
     minutesToDateTimeLocal,
+    timeToMinutes,
 } from '@/components/agenda/calendarUtils';
 import { APPOINTMENT_STATUS_STYLES } from '@/components/agenda/statusStyles';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import type { AgendaAppointment } from '@/types';
+import type { AgendaAppointment, ConsultationSchedule } from '@/types';
 
 interface MonthCalendarProps {
     anchorDate: string;
     appointments: AgendaAppointment[];
+    schedule?: ConsultationSchedule;
     onSelectAppointment: (appointment: AgendaAppointment) => void;
     onSelectDay: (isoDate: string) => void;
     onCreateAtSlot: (dateTimeLocal: string) => void;
+    onMoveAppointment?: (appointment: AgendaAppointment, newDateTimeLocal: string) => void;
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -27,13 +33,19 @@ const MAX_VISIBLE_PILLS = 3;
 export function MonthCalendar({
     anchorDate,
     appointments,
+    schedule,
     onSelectAppointment,
     onSelectDay,
     onCreateAtSlot,
+    onMoveAppointment,
 }: MonthCalendarProps) {
     const todayKey = useMemo(() => getTodayKey(), []);
     const monthPrefix = anchorDate.slice(0, 7);
     const days = useMemo(() => getMonthGridDays(anchorDate), [anchorDate]);
+    const [draggingApptId, setDraggingApptId] = useState<number | null>(null);
+    const [dragOverDay, setDragOverDay] = useState<string | null>(null);
+    const draggingApptRef = useRef<AgendaAppointment | null>(null);
+    const suppressNextClickRef = useRef(false);
 
     const appointmentsByDay = useMemo(() => {
         const grouped: Record<string, AgendaAppointment[]> = {};
@@ -44,6 +56,61 @@ export function MonthCalendar({
         }
         return grouped;
     }, [appointments]);
+
+    const handleDragStart = (event: DragEvent<HTMLElement>, appt: AgendaAppointment) => {
+        if (!onMoveAppointment) return;
+        draggingApptRef.current = appt;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(appt.id));
+        // Defer state update so Chromium doesn't abort the drag on synchronous re-render
+        window.requestAnimationFrame(() => {
+            setDraggingApptId(appt.id);
+        });
+    };
+
+    const handleDragEnd = () => {
+        draggingApptRef.current = null;
+        setDraggingApptId(null);
+        setDragOverDay(null);
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+            suppressNextClickRef.current = false;
+        }, 120);
+    };
+
+    const handleDragOverDay = (event: DragEvent<HTMLDivElement>, dayKey: string) => {
+        if (!onMoveAppointment) return;
+        if (!draggingApptRef.current && !event.dataTransfer.types.includes('text/plain')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (dragOverDay !== dayKey) {
+            setDragOverDay(dayKey);
+        }
+    };
+
+    const handleDropOnDay = (event: DragEvent<HTMLDivElement>, dayKey: string) => {
+        event.preventDefault();
+        if (!onMoveAppointment) return;
+
+        const transferredId = Number(event.dataTransfer.getData('text/plain'));
+        const apptToMove =
+            draggingApptRef.current ??
+            (Number.isFinite(transferredId)
+                ? appointments.find((a) => a.id === transferredId) ?? null
+                : null);
+
+        draggingApptRef.current = null;
+        setDraggingApptId(null);
+        setDragOverDay(null);
+
+        if (!apptToMove) return;
+
+        const sourceDay = getDateKey(apptToMove.scheduled_at);
+        if (dayKey === sourceDay) return;
+
+        const minutes = getMinutesFromMidnight(apptToMove.scheduled_at);
+        onMoveAppointment(apptToMove, minutesToDateTimeLocal(dayKey, minutes));
+    };
 
     return (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -64,18 +131,40 @@ export function MonthCalendar({
                 {days.map((dayKey) => {
                     const isCurrentMonth = dayKey.startsWith(monthPrefix);
                     const isToday = dayKey === todayKey;
+                    const isWorkingDay = isDayEnabledInSchedule(schedule, dayKey);
+                    const dayCfg = getDaySchedule(schedule, dayKey);
+                    const defaultStartMin = dayCfg?.enabled ? timeToMinutes(dayCfg.start) : 9 * 60;
                     const dayAppts = appointmentsByDay[dayKey] ?? [];
                     const visibleAppts = dayAppts.slice(0, MAX_VISIBLE_PILLS);
                     const overflowCount = dayAppts.length - visibleAppts.length;
 
+                    const isDragTarget = dragOverDay === dayKey;
+
                     return (
                         <div
                             key={dayKey}
+                            onDragOver={(e) => handleDragOverDay(e, dayKey)}
+                            onDragLeave={(e) => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                    setDragOverDay((prev) => (prev === dayKey ? null : prev));
+                                }
+                            }}
+                            onDrop={(e) => handleDropOnDay(e, dayKey)}
                             className={cn(
                                 'group flex min-h-[116px] flex-col border-b border-r border-border p-1.5 transition-colors last:border-r-0 sm:min-h-[128px] sm:p-2',
-                                !isCurrentMonth && 'bg-muted/25',
-                                isToday && 'bg-accent/35',
+                                !isWorkingDay
+                                    ? 'calendar-closed-hatch cursor-not-allowed'
+                                    : !isCurrentMonth
+                                      ? 'bg-muted/35'
+                                      : isToday
+                                        ? 'bg-accent/40'
+                                        : 'bg-card',
+                                isDragTarget &&
+                                    (isWorkingDay
+                                        ? 'ring-2 ring-inset ring-primary/70 bg-primary/5'
+                                        : 'ring-2 ring-inset ring-red-400/70'),
                             )}
+                            title={!isWorkingDay ? 'Día cerrado según tu horario de consulta' : undefined}
                         >
                             <div className="mb-1 flex items-center justify-between gap-1">
                                 <button
@@ -85,37 +174,57 @@ export function MonthCalendar({
                                         'flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                         isToday
                                             ? 'bg-primary text-primary-foreground shadow-xs'
-                                            : isCurrentMonth
-                                              ? 'text-foreground hover:bg-secondary'
-                                              : 'text-muted-foreground/60 hover:bg-secondary',
+                                            : !isWorkingDay
+                                              ? 'text-slate-500 line-through decoration-slate-400/70 hover:bg-card/70'
+                                              : isCurrentMonth
+                                                ? 'text-foreground hover:bg-secondary'
+                                                : 'text-muted-foreground/60 hover:bg-secondary',
                                     )}
                                     aria-label={`Ver día ${dayKey}`}
                                 >
                                     {getDayNumber(dayKey)}
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        onCreateAtSlot(minutesToDateTimeLocal(dayKey, 9 * 60))
-                                    }
-                                    className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-secondary hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 cursor-pointer"
-                                    aria-label={`Agendar cita el ${dayKey}`}
-                                >
-                                    <Plus className="h-3.5 w-3.5" />
-                                </button>
+                                {isWorkingDay ? (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            onCreateAtSlot(minutesToDateTimeLocal(dayKey, defaultStartMin))
+                                        }
+                                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-secondary hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 cursor-pointer"
+                                        aria-label={`Agendar cita el ${dayKey}`}
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                    </button>
+                                ) : (
+                                    <span className="rounded bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                        Cerrado
+                                    </span>
+                                )}
                             </div>
 
                             <div className="flex flex-1 flex-col gap-1">
                                 {visibleAppts.map((appt) => {
                                     const style = APPOINTMENT_STATUS_STYLES[appt.status];
+                                    const isDragging = draggingApptId === appt.id;
                                     return (
                                         <button
                                             key={appt.id}
                                             type="button"
-                                            onClick={() => onSelectAppointment(appt)}
+                                            draggable={Boolean(onMoveAppointment)}
+                                            onDragStart={(e) => handleDragStart(e, appt)}
+                                            onDragEnd={handleDragEnd}
+                                            onClick={() => {
+                                                if (!suppressNextClickRef.current) {
+                                                    onSelectAppointment(appt);
+                                                }
+                                            }}
                                             className={cn(
-                                                'flex w-full items-center gap-1 rounded border border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                                'flex w-full items-center gap-1 rounded border border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                                onMoveAppointment
+                                                    ? 'cursor-grab active:cursor-grabbing'
+                                                    : 'cursor-pointer',
+                                                isDragging && 'opacity-50',
                                                 style.eventBgClass,
                                                 style.borderClass,
                                             )}

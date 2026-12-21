@@ -18,10 +18,18 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
     'symptoms',
     'diagnosis',
     'observations',
+    'general_report_synced_at',
 ])]
 class Consultation extends Model
 {
     use Auditable;
+
+    protected function casts(): array
+    {
+        return [
+            'general_report_synced_at' => 'datetime',
+        ];
+    }
 
     public function appointment(): BelongsTo
     {

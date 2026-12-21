@@ -74,6 +74,13 @@ class StoreAppointmentRequest extends FormRequest
                 $duration = (int) $this->input('duration_minutes', 30);
                 $doctorId = (int) $this->input('doctor_id');
 
+                $doctor = User::query()->find($doctorId);
+                if ($doctor && ($violation = $doctor->consultationScheduleViolation($start, $duration)) !== null) {
+                    $validator->errors()->add('scheduled_at', $violation);
+
+                    return;
+                }
+
                 if (Appointment::hasDoctorOverlap($doctorId, $start, $duration)) {
                     $validator->errors()->add(
                         'scheduled_at',

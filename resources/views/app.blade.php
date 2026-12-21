@@ -1,10 +1,24 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['dark' => ($appearance ?? request()->cookie('appearance')) === 'dark'])>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content="{{ csrf_token() }}" />
         <title inertia>{{ config('app.name', 'ConsultaHQ') }}</title>
+        <script>
+            (function () {
+                try {
+                    var stored = localStorage.getItem('appearance');
+                    if (!stored) {
+                        var match = document.cookie.match(/(?:^|; )appearance=([^;]*)/);
+                        stored = match ? decodeURIComponent(match[1]) : 'system';
+                    }
+                    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    var isDark = stored === 'dark' || (stored === 'system' && prefersDark);
+                    document.documentElement.classList.toggle('dark', isDark);
+                } catch (e) {}
+            })();
+        </script>
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
         @inertiaHead

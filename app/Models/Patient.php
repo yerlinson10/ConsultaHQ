@@ -6,6 +6,7 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -26,6 +27,9 @@ use Illuminate\Support\Facades\DB;
     'allergies',
     'background_notes',
     'general_report',
+    'general_report_version',
+    'general_report_updated_at',
+    'general_report_updated_by',
 ])]
 class Patient extends Model
 {
@@ -36,7 +40,14 @@ class Patient extends Model
         return [
             'birth_date' => 'date',
             'allergies' => 'array',
+            'general_report_version' => 'integer',
+            'general_report_updated_at' => 'datetime',
         ];
+    }
+
+    public function generalReportUpdatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'general_report_updated_by');
     }
 
     public function appointments(): HasMany

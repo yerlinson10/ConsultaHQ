@@ -44,6 +44,16 @@ class AuthenticatedSessionController extends Controller
             ]);
         }
 
+        if ($user && $user->hasEnabledTwoFactorAuthentication()) {
+            Auth::logout();
+            $request->session()->put([
+                'login.id' => $user->getAuthIdentifier(),
+                'login.remember' => $remember,
+            ]);
+
+            return redirect()->route('two-factor.login');
+        }
+
         $request->session()->regenerate();
 
         return redirect()->intended('/dashboard');

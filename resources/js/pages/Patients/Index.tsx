@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     ChevronLeft,
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { AppLayout } from '@/layouts/AppLayout';
-import type { PaginatedResponse, PatientSummary, SharedPageProps } from '@/types';
+import type { PaginatedResponse, PatientSummary } from '@/types';
 
 interface PatientsIndexProps {
     patients: PaginatedResponse<PatientSummary>;
@@ -29,7 +29,6 @@ interface PatientsIndexProps {
 }
 
 export default function PatientsIndex({ patients, filters, can }: PatientsIndexProps) {
-    const { flash } = usePage<SharedPageProps>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const [createOpen, setCreateOpen] = useState(false);
     const isFirstRender = useRef(true);
@@ -76,12 +75,6 @@ export default function PatientsIndex({ patients, filters, can }: PatientsIndexP
             <Head title="Pacientes" />
 
             <div className="space-y-4">
-                {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-                        {flash.success}
-                    </div>
-                )}
-
                 <Card>
                     <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>

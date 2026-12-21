@@ -12,6 +12,7 @@ use App\Models\MedicalTemplate;
 use App\Models\Patient;
 use App\Models\PatientDocument;
 use App\Models\Prescription;
+use App\Services\PatientGeneralReportService;
 use App\Support\RichText;
 use App\Support\RichTextSanitizer;
 use Illuminate\Http\JsonResponse;
@@ -56,8 +57,10 @@ class ConsultationController extends Controller
         return $this->renderWorkspace($request, $consultation->patient, $consultation->appointment, $consultation);
     }
 
-    public function store(SaveConsultationRequest $request): RedirectResponse
-    {
+    public function store(
+        SaveConsultationRequest $request,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
         Gate::authorize('create', Consultation::class);
 
         $doctor = $request->user();
@@ -72,7 +75,7 @@ class ConsultationController extends Controller
             }
         }
 
-        $consultation = DB::transaction(function () use ($request, $doctor, $appointmentId): Consultation {
+        $consultation = DB::transaction(function () use ($request, $doctor, $appointmentId, $reportService): Consultation {
             $consultation = Consultation::query()->create([
                 'appointment_id' => $appointmentId,
                 'patient_id' => (int) $request->input('patient_id'),
@@ -85,30 +88,7 @@ class ConsultationController extends Controller
 
             $this->syncPrescription($consultation, $request);
 
-            // Auto-append consultation summary to the patient's general medical report.
-            $patient = Patient::query()->find($consultation->patient_id);
-            if ($patient && ($consultation->diagnosis || $consultation->observations)) {
-                $lines = [
-                    '--- Consulta del '.now()->format('d/m/Y').' ('.$doctor->name.') ---',
-                ];
-                if ($text = RichText::plainText($consultation->chief_complaint)) {
-                    $lines[] = "Motivo: {$text}";
-                }
-                if ($text = RichText::plainText($consultation->symptoms)) {
-                    $lines[] = "Síntomas: {$text}";
-                }
-                if ($text = RichText::plainText($consultation->diagnosis)) {
-                    $lines[] = "Diagnóstico: {$text}";
-                }
-                if ($text = RichText::plainText($consultation->observations)) {
-                    $lines[] = "Informe / Evolución:\n{$text}";
-                }
-                $entry = implode("\n", $lines);
-                $existingReport = trim((string) $patient->general_report);
-                $patient->update([
-                    'general_report' => $existingReport !== '' ? "{$existingReport}\n\n{$entry}" : $entry,
-                ]);
-            }
+            $isClosingConsultation = $appointmentId === null || $request->boolean('complete_appointment');
 
             if ($appointmentId !== null) {
                 $appointment = Appointment::query()->find($appointmentId);
@@ -136,11 +116,15 @@ class ConsultationController extends Controller
                 }
             }
 
+            if ($isClosingConsultation) {
+                $reportService->appendConsultation($consultation, $doctor);
+            }
+
             return $consultation;
         });
 
         $message = $request->boolean('complete_appointment')
-            ? 'Consulta guardada y cita finalizada.'
+            ? 'Consulta guardada, cita finalizada y agregada al informe médico general.'
             : 'Consulta y receta guardadas correctamente.';
 
         return redirect()
@@ -148,11 +132,14 @@ class ConsultationController extends Controller
             ->with('success', $message);
     }
 
-    public function update(SaveConsultationRequest $request, Consultation $consultation): RedirectResponse
-    {
+    public function update(
+        SaveConsultationRequest $request,
+        Consultation $consultation,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
         Gate::authorize('update', $consultation);
 
-        DB::transaction(function () use ($request, $consultation): void {
+        DB::transaction(function () use ($request, $consultation, $reportService): void {
             $consultation->update([
                 'chief_complaint' => $request->string('chief_complaint')->trim()->toString(),
                 'symptoms' => $request->filled('symptoms') ? $request->string('symptoms')->trim()->toString() : null,
@@ -168,11 +155,13 @@ class ConsultationController extends Controller
                     $updates['consultation_started_at'] = now();
                 }
                 $consultation->appointment->update($updates);
+
+                $reportService->appendConsultation($consultation, $request->user());
             }
         });
 
         $message = $request->boolean('complete_appointment')
-            ? 'Consulta actualizada y cita finalizada.'
+            ? 'Consulta actualizada, cita finalizada y agregada al informe médico general.'
             : 'Consulta actualizada correctamente.';
 
         return back()->with('success', $message);
@@ -371,7 +360,7 @@ class ConsultationController extends Controller
             ],
             'appointment' => $appointment ? [
                 'id' => $appointment->id,
-                'scheduled_at' => $appointment->scheduled_at?->toIso8601String(),
+                'scheduled_at' => $appointment->scheduled_at?->format('Y-m-d\TH:i:s'),
                 'status' => $appointment->status->value,
                 'status_label' => $appointment->status->label(),
                 'reason' => $appointment->reason,

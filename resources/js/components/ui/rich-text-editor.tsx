@@ -50,8 +50,8 @@ function ToolbarButton({ active, disabled, title, onClick, children }: ToolbarBu
             }}
             onClick={onClick}
             className={cn(
-                'inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40',
-                active && 'bg-teal-100 text-teal-900 hover:bg-teal-100 hover:text-teal-900',
+                'inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
+                active && 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground',
             )}
         >
             {children}
@@ -137,7 +137,7 @@ export function RichTextEditor({
             <div
                 role="toolbar"
                 aria-label="Formato de texto"
-                className="flex flex-wrap items-center gap-0.5 border-b border-border bg-slate-50/80 px-1.5 py-1"
+                className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/60 px-1.5 py-1"
             >
                 <ToolbarButton
                     title="Negrita (Ctrl+B)"

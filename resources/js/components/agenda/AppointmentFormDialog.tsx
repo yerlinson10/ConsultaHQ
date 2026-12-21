@@ -13,10 +13,13 @@ import {
 import {
     addDays,
     formatDayHeading,
+    generateDayTimeSlots,
     getDateKey,
+    getDaySchedule,
     getMinutesFromMidnight,
     getTodayKey,
     pad2,
+    timeToMinutes,
 } from '@/components/agenda/calendarUtils';
 import { toDateTimeLocalValue } from '@/components/agenda/statusStyles';
 import { Button } from '@/components/ui/button';
@@ -182,11 +185,13 @@ export function AppointmentFormDialog({
                 notes: appointment.notes ?? '',
             });
         } else {
+            const defaultDoc = doctors[0];
+            const defaultSlot = defaultDoc?.schedule?.slot_minutes || 30;
             setData({
                 patient_id: patients.length === 1 ? String(patients[0].id) : '',
-                doctor_id: doctors[0] ? String(doctors[0].id) : '',
+                doctor_id: defaultDoc ? String(defaultDoc.id) : '',
                 scheduled_at: defaultScheduledAt || `${defaultDate}T09:00`,
-                duration_minutes: 30,
+                duration_minutes: defaultSlot,
                 reason: '',
                 notes: '',
             });
@@ -222,8 +227,45 @@ export function AppointmentFormDialog({
             .slice(0, 30);
     }, [availablePatients, patientSearch]);
 
-    // Check overlap against loaded appointments for the chosen doctor + date
+    // Check overlap & consultation schedule against the chosen doctor + date
     const activeDoctorId = Number(data.doctor_id || doctors[0]?.id || 0);
+    const activeDoctorSchedule = useMemo(
+        () => doctors.find((d) => d.id === activeDoctorId)?.schedule,
+        [doctors, activeDoctorId],
+    );
+
+    const activeDayConfig = useMemo(
+        () => getDaySchedule(activeDoctorSchedule, selectedDate),
+        [activeDoctorSchedule, selectedDate],
+    );
+
+    const scheduleViolation = useMemo(() => {
+        if (!activeDoctorSchedule) return null;
+        if (!activeDayConfig || !activeDayConfig.enabled) {
+            return 'No hay consulta este día según el horario configurado.';
+        }
+        const startMin = Number(selectedHour) * 60 + Number(selectedMinute);
+        const endMin = startMin + (data.duration_minutes || 30);
+        if (
+            startMin < timeToMinutes(activeDayConfig.start) ||
+            endMin > timeToMinutes(activeDayConfig.end)
+        ) {
+            return `Horario de consulta disponible: ${activeDayConfig.start} a ${activeDayConfig.end}.`;
+        }
+        return null;
+    }, [activeDoctorSchedule, activeDayConfig, selectedHour, selectedMinute, data.duration_minutes]);
+
+    const availableQuickHours = useMemo(() => {
+        if (activeDoctorSchedule && activeDayConfig) {
+            return generateDayTimeSlots(
+                activeDayConfig,
+                activeDoctorSchedule.slot_minutes,
+                data.duration_minutes || activeDoctorSchedule.slot_minutes,
+            );
+        }
+        return QUICK_HOURS;
+    }, [activeDoctorSchedule, activeDayConfig, data.duration_minutes]);
+
     const blockingSameDayAppointments = useMemo(() => {
         return existingAppointments.filter((appt) => {
             if (appointment && appt.id === appointment.id) return false;
@@ -353,13 +395,13 @@ export function AppointmentFormDialog({
                     <div
                         className={cn(
                             'mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors',
-                            conflictingAppointment
+                            scheduleViolation || conflictingAppointment
                                 ? 'border-amber-300 bg-amber-50 text-amber-950'
                                 : 'border-teal-200/80 bg-accent/70 text-accent-foreground',
                         )}
                     >
                         <div className="flex items-center gap-2">
-                            {conflictingAppointment ? (
+                            {scheduleViolation || conflictingAppointment ? (
                                 <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
                             ) : (
                                 <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
@@ -373,7 +415,14 @@ export function AppointmentFormDialog({
                         </span>
                     </div>
 
-                    {conflictingAppointment && (
+                    {scheduleViolation && (
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            {scheduleViolation}
+                        </p>
+                    )}
+
+                    {!scheduleViolation && conflictingAppointment && (
                         <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             Se solapa con la cita de {conflictingAppointment.patient_name}. Elige otro horario libre.
@@ -766,35 +815,41 @@ export function AppointmentFormDialog({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-6 gap-1.5">
-                                {QUICK_HOURS.map((slot) => {
-                                    const [h, m] = slot.split(':');
-                                    const slotMin = Number(h) * 60 + Number(m);
-                                    const busy = Boolean(hasSlotConflict(slotMin, data.duration_minutes || 30));
-                                    const isSelected = selectedTime === slot;
+                            {availableQuickHours.length === 0 ? (
+                                <div className="rounded-lg border border-dashed border-border bg-muted/35 px-3 py-4 text-center text-xs text-muted-foreground">
+                                    Sin horarios de consulta disponibles para este día. Selecciona otra fecha.
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-6 gap-1.5">
+                                    {availableQuickHours.map((slot) => {
+                                        const [h, m] = slot.split(':');
+                                        const slotMin = Number(h) * 60 + Number(m);
+                                        const busy = Boolean(hasSlotConflict(slotMin, data.duration_minutes || 30));
+                                        const isSelected = selectedTime === slot;
 
-                                    return (
-                                        <button
-                                            key={slot}
-                                            type="button"
-                                            onClick={() => updateDateTime(selectedDate, h, m)}
-                                            title={busy ? 'Horario ocupado' : `Seleccionar ${slot}`}
-                                            className={cn(
-                                                'rounded-md border py-1.5 text-xs font-medium tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                                isSelected
-                                                    ? busy
-                                                        ? 'border-amber-500 bg-amber-500 text-white'
-                                                        : 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                                    : busy
-                                                      ? 'border-border/60 bg-muted/60 text-muted-foreground/60 line-through hover:bg-muted'
-                                                      : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-accent/60',
-                                            )}
-                                        >
-                                            {slot}
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                                        return (
+                                            <button
+                                                key={slot}
+                                                type="button"
+                                                onClick={() => updateDateTime(selectedDate, h, m)}
+                                                title={busy ? 'Horario ocupado' : `Seleccionar ${slot}`}
+                                                className={cn(
+                                                    'rounded-md border py-1.5 text-xs font-medium tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                                    isSelected
+                                                        ? busy
+                                                            ? 'border-amber-500 bg-amber-500 text-white'
+                                                            : 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                                        : busy
+                                                          ? 'border-border/60 bg-muted/60 text-muted-foreground/60 line-through hover:bg-muted'
+                                                          : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-accent/60',
+                                                )}
+                                            >
+                                                {slot}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         {(errors.scheduled_at || errors.duration_minutes) && (
@@ -858,7 +913,10 @@ export function AppointmentFormDialog({
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={processing || !data.patient_id}>
+                        <Button
+                            type="submit"
+                            disabled={processing || !data.patient_id || Boolean(scheduleViolation)}
+                        >
                             {processing
                                 ? 'Guardando...'
                                 : isRescheduling

@@ -11,9 +11,11 @@ use App\Models\Appointment;
 use App\Models\Patient;
 use App\Models\User;
 use App\Models\WaitlistEntry;
+use App\Services\PatientGeneralReportService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -99,11 +101,17 @@ class AgendaController extends Controller
                 'created_at' => $entry->created_at?->toIso8601String(),
             ]);
 
-        $doctors = User::query()
+        $doctorModels = User::query()
             ->where('role', UserRole::Doctor->value)
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'consultation_schedule']);
+
+        $doctors = $doctorModels->map(fn (User $d) => [
+            'id' => $d->id,
+            'name' => $d->name,
+            'schedule' => $d->effectiveConsultationSchedule(),
+        ]);
 
         $patients = Patient::query()
             ->orderBy('last_name')
@@ -120,6 +128,14 @@ class AgendaController extends Controller
         $feedToken = $user?->calendar_feed_token;
         $feedUrl = $feedToken ? route('calendar.feed', ['token' => $feedToken]) : null;
 
+        $activeDoctor = $doctorFilter !== null
+            ? $doctorModels->firstWhere('id', $doctorFilter)
+            : ($user?->isDoctor() ? $doctorModels->firstWhere('id', $user->id) : $doctorModels->first());
+
+        $activeSchedule = $activeDoctor
+            ? $activeDoctor->effectiveConsultationSchedule()
+            : User::defaultConsultationSchedule();
+
         return Inertia::render('Agenda/Index', [
             'view' => $view,
             'date' => $anchor->toDateString(),
@@ -128,6 +144,7 @@ class AgendaController extends Controller
             'appointments' => $appointments,
             'busyDates' => $busyDates,
             'selectedDoctorId' => $doctorFilter,
+            'activeSchedule' => $activeSchedule,
             'waitingRoom' => $waitingRoom,
             'waitlist' => $waitlist,
             'doctors' => $doctors,
@@ -203,8 +220,11 @@ class AgendaController extends Controller
         return back()->with('success', 'Cita reprogramada correctamente.');
     }
 
-    public function updateStatus(UpdateAppointmentStatusRequest $request, Appointment $appointment): RedirectResponse
-    {
+    public function updateStatus(
+        UpdateAppointmentStatusRequest $request,
+        Appointment $appointment,
+        PatientGeneralReportService $reportService,
+    ): RedirectResponse {
         Gate::authorize('updateStatus', $appointment);
 
         $newStatus = AppointmentStatus::from($request->string('status')->toString());
@@ -219,7 +239,16 @@ class AgendaController extends Controller
             $updates['consultation_started_at'] = now();
         }
 
-        $appointment->update($updates);
+        DB::transaction(function () use ($appointment, $updates, $newStatus, $request, $reportService): void {
+            $appointment->update($updates);
+
+            if ($newStatus === AppointmentStatus::Completed) {
+                $consultation = $appointment->consultation()->first();
+                if ($consultation) {
+                    $reportService->appendConsultation($consultation, $request->user());
+                }
+            }
+        });
 
         return back()->with('success', "Estado actualizado a «{$newStatus->label()}».");
     }
@@ -247,7 +276,7 @@ class AgendaController extends Controller
             'patient_has_allergies' => $appointment->patient?->hasAllergies() ?? false,
             'doctor_id' => $appointment->doctor_id,
             'doctor_name' => $appointment->doctor?->name ?? '—',
-            'scheduled_at' => $appointment->scheduled_at?->toIso8601String(),
+            'scheduled_at' => $appointment->scheduled_at?->format('Y-m-d\TH:i:s'),
             'duration_minutes' => $appointment->duration_minutes ?: 30,
             'status' => $appointment->status->value,
             'status_label' => $appointment->status->label(),

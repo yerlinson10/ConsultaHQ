@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    CalendarClock,
     CalendarDays,
     CalendarPlus,
     CalendarSync,
@@ -31,13 +32,16 @@ import {
     formatTime,
     formatWeekRangeHeading,
     getDateKey,
+    getDaySchedule,
     getTodayKey,
+    getVisibleWeekDays,
 } from '@/components/agenda/calendarUtils';
 import { APPOINTMENT_STATUS_STYLES, toDateTimeLocalValue } from '@/components/agenda/statusStyles';
 import { WaitlistDialog, type PrefilledSlot } from '@/components/agenda/WaitlistDialog';
 import { WaitingRoomPanel } from '@/components/agenda/WaitingRoomPanel';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { toast } from '@/components/ui/toast';
 import {
     Select,
     SelectContent,
@@ -52,6 +56,7 @@ import type {
     AgendaViewMode,
     AppointmentStatusValue,
     CalendarSyncInfo,
+    ConsultationSchedule,
     DoctorOption,
     PatientOption,
     SharedPageProps,
@@ -67,6 +72,7 @@ interface AgendaIndexProps {
     appointments: AgendaAppointment[];
     busyDates: string[];
     selectedDoctorId: number | null;
+    activeSchedule: ConsultationSchedule;
     waitingRoom: AgendaAppointment[];
     waitlist: WaitlistEntryItem[];
     doctors: DoctorOption[];
@@ -91,6 +97,7 @@ export default function AgendaIndex({
     appointments,
     busyDates,
     selectedDoctorId,
+    activeSchedule,
     waitingRoom,
     waitlist,
     doctors,
@@ -99,7 +106,7 @@ export default function AgendaIndex({
     canDelete,
     calendarSync,
 }: AgendaIndexProps) {
-    const { auth, flash, errors } = usePage<SharedPageProps>().props;
+    const { auth } = usePage<SharedPageProps>().props;
     const canAccessClinical = Boolean(auth.user?.can_access_clinical);
 
     const [formOpen, setFormOpen] = useState(false);
@@ -141,8 +148,14 @@ export default function AgendaIndex({
 
     const weekDays = useMemo(() => {
         if (view !== 'week') return [];
-        return Array.from({ length: 7 }, (_, i) => addDays(rangeStart, i));
-    }, [view, rangeStart]);
+        const allSeven = Array.from({ length: 7 }, (_, i) => addDays(rangeStart, i));
+        return getVisibleWeekDays(allSeven, activeSchedule);
+    }, [view, rangeStart, activeSchedule]);
+
+    const defaultNewSlotTime = useMemo(() => {
+        const cfg = getDaySchedule(activeSchedule, date);
+        return cfg?.enabled ? `${date}T${cfg.start}` : `${date}T09:00`;
+    }, [activeSchedule, date]);
 
     const filteredAppointments = useMemo(() => {
         if (statusFilter === 'all') return appointments;
@@ -179,6 +192,10 @@ export default function AgendaIndex({
                         );
                     }
                 },
+                onError: (errs) => {
+                    const message = errs.status || errs.scheduled_at || Object.values(errs)[0];
+                    if (message) toast.error(message);
+                },
             },
         );
     };
@@ -190,7 +207,13 @@ export default function AgendaIndex({
                 scheduled_at: newDateTimeLocal,
                 duration_minutes: appointment.duration_minutes,
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onError: (errs) => {
+                    const message = errs.scheduled_at || errs.duration_minutes || errs.status || Object.values(errs)[0];
+                    if (message) toast.error(message);
+                },
+            },
         );
     };
 
@@ -201,7 +224,13 @@ export default function AgendaIndex({
                 scheduled_at: toDateTimeLocalValue(appointment.scheduled_at),
                 duration_minutes: newDurationMinutes,
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onError: (errs) => {
+                    const message = errs.duration_minutes || errs.scheduled_at || errs.status || Object.values(errs)[0];
+                    if (message) toast.error(message);
+                },
+            },
         );
     };
 
@@ -294,6 +323,14 @@ export default function AgendaIndex({
             subtitle="Calendario interactivo, sala de espera en vivo y sincronización"
             actions={
                 <div className="flex items-center gap-2">
+                    {canAccessClinical && (
+                        <Button asChild size="sm" variant="outline" title="Configurar días y horas de consulta">
+                            <Link href="/settings/schedule">
+                                <CalendarClock className="h-4 w-4 text-muted-foreground" />
+                                <span className="hidden xl:inline">Horario</span>
+                            </Link>
+                        </Button>
+                    )}
                     <Button
                         size="sm"
                         variant="outline"
@@ -327,7 +364,7 @@ export default function AgendaIndex({
                         size="sm"
                         onClick={() => {
                             setEditingAppointment(null);
-                            setDefaultScheduledAt(`${date}T09:00`);
+                            setDefaultScheduledAt(defaultNewSlotTime);
                             setFormOpen(true);
                         }}
                     >
@@ -340,18 +377,6 @@ export default function AgendaIndex({
             <Head title="Agenda" />
 
             <div className="space-y-4">
-                {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm text-teal-800">
-                        {flash.success}
-                    </div>
-                )}
-
-                {(errors.status || errors.scheduled_at) && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
-                        {errors.status || errors.scheduled_at}
-                    </div>
-                )}
-
                 {/* Unified Calendar Toolbar */}
                 <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
@@ -494,10 +519,13 @@ export default function AgendaIndex({
                                 mode="day"
                                 days={[date]}
                                 appointments={filteredAppointments}
+                                schedule={activeSchedule}
+                                canEditSchedule={canAccessClinical}
                                 onSelectAppointment={openDetail}
                                 onCreateAtSlot={openCreateAtSlot}
                                 onMoveAppointment={handleMoveAppointment}
                                 onResizeAppointment={handleResizeAppointment}
+                                onSelectDay={(dayKey) => navigate('day', dayKey)}
                             />
                         )}
 
@@ -506,6 +534,8 @@ export default function AgendaIndex({
                                 mode="week"
                                 days={weekDays}
                                 appointments={filteredAppointments}
+                                schedule={activeSchedule}
+                                canEditSchedule={canAccessClinical}
                                 onSelectAppointment={openDetail}
                                 onCreateAtSlot={openCreateAtSlot}
                                 onMoveAppointment={handleMoveAppointment}
@@ -518,9 +548,11 @@ export default function AgendaIndex({
                             <MonthCalendar
                                 anchorDate={date}
                                 appointments={filteredAppointments}
+                                schedule={activeSchedule}
                                 onSelectAppointment={openDetail}
                                 onSelectDay={(dayKey) => navigate('day', dayKey)}
                                 onCreateAtSlot={openCreateAtSlot}
+                                onMoveAppointment={handleMoveAppointment}
                             />
                         )}
 
@@ -716,6 +748,7 @@ export default function AgendaIndex({
                         <MiniCalendar
                             selectedDate={date}
                             busyDates={busyDates}
+                            schedule={activeSchedule}
                             onSelectDate={(dayKey) => navigate(view === 'month' ? 'day' : view, dayKey)}
                         />
 

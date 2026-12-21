@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     ChevronsUpDown,
     LogOut,
     Menu,
+    Moon,
     PanelLeftClose,
     PanelLeftOpen,
+    Settings,
     Stethoscope,
+    Sun,
 } from 'lucide-react';
 import { SidebarNav } from '@/components/layout/SidebarNav';
+import { useAppearance } from '@/hooks/useAppearance';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,9 +52,23 @@ function getInitials(name: string): string {
         .join('');
 }
 
-function UserFooter({ user, collapsed }: { user: AuthUser; collapsed: boolean }) {
+function UserFooter({
+    user,
+    collapsed,
+    onNavigate,
+}: {
+    user: AuthUser;
+    collapsed: boolean;
+    onNavigate?: () => void;
+}) {
+    const { resolvedTheme, updateAppearance } = useAppearance(user.appearance);
+
     const handleLogout = () => {
         router.post('/logout');
+    };
+
+    const handleToggleTheme = () => {
+        updateAppearance(resolvedTheme === 'dark' ? 'light' : 'dark');
     };
 
     return (
@@ -99,9 +117,29 @@ function UserFooter({ user, collapsed }: { user: AuthUser; collapsed: boolean })
                         </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                        <Link href="/settings/profile" onClick={onNavigate} className="cursor-pointer">
+                            <Settings className="h-4 w-4" />
+                            Configuración
+                        </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={handleToggleTheme} className="cursor-pointer">
+                        {resolvedTheme === 'dark' ? (
+                            <>
+                                <Sun className="h-4 w-4" />
+                                Cambiar a modo claro
+                            </>
+                        ) : (
+                            <>
+                                <Moon className="h-4 w-4" />
+                                Cambiar a modo oscuro
+                            </>
+                        )}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                         onSelect={handleLogout}
-                        className="text-destructive focus:bg-red-50 focus:text-destructive"
+                        className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
                     >
                         <LogOut className="h-4 w-4" />
                         Cerrar sesión
@@ -223,7 +261,11 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                                         user={user}
                                         onNavigate={() => setMobileOpen(false)}
                                     />
-                                    <UserFooter user={user} collapsed={false} />
+                                    <UserFooter
+                                        user={user}
+                                        collapsed={false}
+                                        onNavigate={() => setMobileOpen(false)}
+                                    />
                                 </SheetContent>
                             </Sheet>
 

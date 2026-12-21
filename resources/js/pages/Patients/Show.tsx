@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     Calendar,
@@ -32,7 +32,6 @@ import type {
     PatientConsultationSummary,
     PatientDetail,
     PatientDocumentItem,
-    SharedPageProps,
 } from '@/types';
 
 interface PatientShowProps {
@@ -69,7 +68,6 @@ export default function PatientsShow({
     documentCategories,
     can,
 }: PatientShowProps) {
-    const { flash } = usePage<SharedPageProps>().props;
     const [editOpen, setEditOpen] = useState(false);
 
     const handleDelete = () => {
@@ -127,12 +125,6 @@ export default function PatientsShow({
             <div className="space-y-5">
                 {/* Banner fijo de Alertas Críticas cuando allergies no está vacío */}
                 <AllergyAlertBanner allergies={patient.allergies} />
-
-                {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-                        {flash.success}
-                    </div>
-                )}
 
                 <Tabs defaultValue="general">
                     <TabsList>
@@ -263,7 +255,11 @@ export default function PatientsShow({
                             <PatientGeneralReportTab
                                 patientId={patient.id}
                                 initialReport={patient.general_report}
-                                consultationsCount={consultations.length}
+                                initialVersion={patient.general_report_version}
+                                updatedAt={patient.general_report_updated_at}
+                                updatedByName={patient.general_report_updated_by_name}
+                                unsyncedConsultationsCount={patient.unsynced_consultations_count}
+                                consultations={consultations}
                             />
                         </TabsContent>
                     )}

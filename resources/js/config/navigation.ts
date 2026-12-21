@@ -2,7 +2,6 @@ import {
     CalendarDays,
     FileText,
     LayoutDashboard,
-    Settings,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -39,13 +38,6 @@ export const NAVIGATION_ITEMS: NavItem[] = [
         href: '/billing',
         icon: Wallet,
         roles: ['doctor', 'secretaria'],
-    },
-    {
-        title: 'Configuración',
-        href: '/settings',
-        icon: Settings,
-        roles: ['doctor'],
-        clinicalOnly: true,
     },
 ];
 

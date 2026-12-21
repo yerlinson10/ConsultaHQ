@@ -177,9 +177,16 @@ class RolePolicyTest extends TestCase
         $this->actingAs($this->secretaria)->get('/patients')->assertOk();
         $this->actingAs($this->secretaria)->get('/billing')->assertOk();
 
-        // Secretaria: strictly blocked from clinical/settings routes
+        // Secretaria: allowed personal user settings
+        $this->actingAs($this->secretaria)->get('/settings/profile')->assertOk();
+        $this->actingAs($this->secretaria)->get('/settings/password')->assertOk();
+        $this->actingAs($this->secretaria)->get('/settings/two-factor')->assertOk();
+        $this->actingAs($this->secretaria)->get('/settings/appearance')->assertOk();
+
+        // Secretaria: strictly blocked from clinical and doctor-only settings routes
         $this->actingAs($this->secretaria)->get('/templates')->assertForbidden();
-        $this->actingAs($this->secretaria)->get('/settings')->assertForbidden();
+        $this->actingAs($this->secretaria)->get('/settings/clinic')->assertForbidden();
+        $this->actingAs($this->secretaria)->get('/settings/audit')->assertForbidden();
 
         // Doctor: allowed all routes with clinical flag enabled
         $this->actingAs($this->doctor)
@@ -195,6 +202,8 @@ class RolePolicyTest extends TestCase
         $this->actingAs($this->doctor)->get('/patients')->assertOk();
         $this->actingAs($this->doctor)->get('/billing')->assertOk();
         $this->actingAs($this->doctor)->get('/templates')->assertOk();
-        $this->actingAs($this->doctor)->get('/settings')->assertOk();
+        $this->actingAs($this->doctor)->get('/settings/profile')->assertOk();
+        $this->actingAs($this->doctor)->get('/settings/clinic')->assertOk();
+        $this->actingAs($this->doctor)->get('/settings/audit')->assertOk();
     }
 }

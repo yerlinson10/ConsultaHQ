@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle2, Save, Stethoscope } from 'lucide-react';
 import { ClinicalTimelinePanel } from '@/components/consultations/ClinicalTimelinePanel';
 import { DocumentDeliveryPanel } from '@/components/consultations/DocumentDeliveryPanel';
@@ -27,7 +27,6 @@ import type {
     MedicalTemplateItem,
     PatientDocumentItem,
     PrescriptionItemDraft,
-    SharedPageProps,
     WorkspacePatient,
 } from '@/types';
 
@@ -62,7 +61,6 @@ export default function ConsultationWorkspace({
     prescriptionTemplates,
     hasPreviousPrescription,
 }: WorkspaceProps) {
-    const { flash } = usePage<SharedPageProps>().props;
     const [selectedNoteTemplate, setSelectedNoteTemplate] = useState('');
 
     const isEditing = Boolean(consultation);
@@ -161,12 +159,6 @@ export default function ConsultationWorkspace({
             <div className="space-y-4">
                 {/* Banner de alertas de alergias siempre visible arriba */}
                 <AllergyAlertBanner allergies={patient.allergies} />
-
-                {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-                        {flash.success}
-                    </div>
-                )}
 
                 {/* Layout de 2 columnas */}
                 <div className="grid gap-5 md:grid-cols-12">

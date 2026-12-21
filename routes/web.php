@@ -3,6 +3,7 @@
 use App\Enums\AppointmentStatus;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\CalendarSyncController;
 use App\Http\Controllers\ClinicalPdfController;
 use App\Http\Controllers\ConsultationController;
@@ -10,6 +11,10 @@ use App\Http\Controllers\GeneratedDocumentController;
 use App\Http\Controllers\MedicalTemplateController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDocumentController;
+use App\Http\Controllers\Settings\AppearanceController;
+use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\TwoFactorAuthenticationController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WaitlistController;
 use App\Models\Appointment;
@@ -38,6 +43,10 @@ Route::get('/calendar/feed/{token}.ics', [CalendarSyncController::class, 'feed']
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+    Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'create'])->name('two-factor.login');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('two-factor.login.store');
 });
 
 Route::middleware('auth')->group(function (): void {
@@ -160,6 +169,19 @@ Route::middleware('auth')->group(function (): void {
         ]);
     })->middleware('can:viewAny,'.Payment::class)->name('billing');
 
+    Route::redirect('/settings', '/settings/profile')->name('settings');
+    Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile');
+    Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');
+    Route::get('/settings/password', [PasswordController::class, 'edit'])->name('settings.password');
+    Route::put('/settings/password', [PasswordController::class, 'update'])->name('settings.password.update');
+    Route::get('/settings/two-factor', [TwoFactorAuthenticationController::class, 'show'])->name('settings.two-factor');
+    Route::post('/settings/two-factor', [TwoFactorAuthenticationController::class, 'store'])->name('settings.two-factor.enable');
+    Route::post('/settings/two-factor/confirm', [TwoFactorAuthenticationController::class, 'confirm'])->name('settings.two-factor.confirm');
+    Route::post('/settings/two-factor/recovery-codes', [TwoFactorAuthenticationController::class, 'regenerateRecoveryCodes'])->name('settings.two-factor.recovery-codes');
+    Route::delete('/settings/two-factor', [TwoFactorAuthenticationController::class, 'destroy'])->name('settings.two-factor.disable');
+    Route::get('/settings/appearance', [AppearanceController::class, 'edit'])->name('settings.appearance');
+    Route::patch('/settings/appearance', [AppearanceController::class, 'update'])->name('settings.appearance.update');
+
     Route::middleware('role.doctor')->group(function (): void {
         Route::get('/templates', [MedicalTemplateController::class, 'index'])
             ->middleware('can:viewAny,'.MedicalTemplate::class)
@@ -203,15 +225,23 @@ Route::middleware('auth')->group(function (): void {
             ->name('patients.general-report.update');
         Route::post('/patients/{patient}/general-report/sync', [PatientController::class, 'syncGeneralReport'])
             ->name('patients.general-report.sync');
+        Route::post('/patients/{patient}/general-report/consultations/{consultation}/append', [PatientController::class, 'appendConsultationToGeneralReport'])
+            ->name('patients.general-report.consultations.append');
         Route::get('/patients/{patient}/general-report/pdf', [PatientController::class, 'generalReportPdf'])
             ->name('patients.general-report.pdf');
 
-        Route::get('/settings', [SettingsController::class, 'index'])
-            ->middleware('can:viewAny,'.AuditLog::class)
-            ->name('settings');
-        Route::post('/settings/profile', [SettingsController::class, 'updateProfile'])
-            ->name('settings.profile.update');
+        Route::get('/settings/clinic', [SettingsController::class, 'clinic'])
+            ->name('settings.clinic');
+        Route::post('/settings/clinic', [SettingsController::class, 'updateClinic'])
+            ->name('settings.clinic.update');
+        Route::get('/settings/schedule', [SettingsController::class, 'schedule'])
+            ->name('settings.schedule');
+        Route::put('/settings/schedule', [SettingsController::class, 'updateSchedule'])
+            ->name('settings.schedule.update');
         Route::get('/settings/profile-asset/{type}', [SettingsController::class, 'asset'])
             ->name('settings.profile-asset');
+        Route::get('/settings/audit', [SettingsController::class, 'audit'])
+            ->middleware('can:viewAny,'.AuditLog::class)
+            ->name('settings.audit');
     });
 });

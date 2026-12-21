@@ -1,15 +1,19 @@
 import type { LucideIcon } from 'lucide-react';
 
 export type UserRole = 'doctor' | 'secretaria';
+export type AppearanceMode = 'light' | 'dark' | 'system';
 
 export interface AuthUser {
     id: number;
     name: string;
     email: string;
+    phone: string | null;
     role: UserRole;
     role_label: string;
     can_access_clinical: boolean;
     license_number: string | null;
+    appearance: AppearanceMode;
+    two_factor_enabled: boolean;
     permissions: string[];
 }
 
@@ -89,6 +93,10 @@ export interface PatientDetail {
     allergies: string[];
     background_notes: string | null;
     general_report: string | null;
+    general_report_version: number;
+    general_report_updated_at: string | null;
+    general_report_updated_by_name: string | null;
+    unsynced_consultations_count: number;
     created_at: string | null;
     updated_at: string | null;
 }
@@ -159,9 +167,22 @@ export interface WaitlistEntryItem {
     created_at: string | null;
 }
 
+export interface DayScheduleConfig {
+    enabled: boolean;
+    start: string;
+    end: string;
+}
+
+export interface ConsultationSchedule {
+    configured: boolean;
+    slot_minutes: number;
+    days: Record<string, DayScheduleConfig>;
+}
+
 export interface DoctorOption {
     id: number;
     name: string;
+    schedule?: ConsultationSchedule;
 }
 
 export interface PatientOption {
@@ -283,6 +304,7 @@ export interface PatientConsultationSummary {
     observations: string | null;
     prescription_count: number;
     created_at: string | null;
+    general_report_synced_at?: string | null;
     url: string;
     report_pdf_url: string;
 }

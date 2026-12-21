@@ -164,6 +164,14 @@ class AgendaAndWaitlistTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame('2026-12-23 10:00', $second->refresh()->scheduled_at->format('Y-m-d H:i'));
+
+        // Serialized scheduled_at must be a naive wall-clock string (no UTC offset) so
+        // browsers in negative/positive timezones never shift the appointment hour.
+        $this->actingAs($this->secretaria)
+            ->get('/agenda?view=day&date=2026-12-23')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('appointments.0.scheduled_at', '2026-12-23T10:00:00'));
     }
 
     public function test_status_transitions_set_waiting_room_and_consultation_timestamps_automatically(): void

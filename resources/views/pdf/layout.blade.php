@@ -154,6 +154,9 @@
             color: var(--ink-soft);
             white-space: pre-wrap;
         }
+        .rich-content {
+            white-space: normal;
+        }
         .rich-content p {
             margin: 0 0 6px 0;
         }
@@ -171,6 +174,22 @@
             font-size: 11.5px;
             font-weight: 700;
             color: var(--accent);
+        }
+        .rich-content h3:first-child,
+        .rich-content h4:first-child {
+            margin-top: 0;
+        }
+        .rich-content blockquote {
+            margin: 6px 0;
+            padding-left: 10px;
+            border-left: 2px solid var(--hairline);
+            color: var(--ink-soft);
+            font-style: italic;
+        }
+        .rich-content hr {
+            margin: 12px 0;
+            border: 0;
+            border-top: 1px solid var(--hairline);
         }
         .rich-text {
             white-space: normal;

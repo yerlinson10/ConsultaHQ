@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -54,6 +55,13 @@ class RescheduleAppointmentRequest extends FormRequest
                 $doctorId = (int) $this->input('doctor_id', $appointment->doctor_id);
                 $start = Carbon::parse($this->string('scheduled_at')->toString());
                 $duration = (int) $this->input('duration_minutes', $appointment->duration_minutes);
+
+                $doctor = User::query()->find($doctorId);
+                if ($doctor && ($violation = $doctor->consultationScheduleViolation($start, $duration)) !== null) {
+                    $validator->errors()->add('scheduled_at', $violation);
+
+                    return;
+                }
 
                 if (Appointment::hasDoctorOverlap($doctorId, $start, $duration, $appointment->id)) {
                     $validator->errors()->add(

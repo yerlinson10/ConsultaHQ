@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateConsultationScheduleRequest;
 use App\Http\Requests\UpdateDoctorProfileRequest;
 use App\Models\AuditLog;
 use Illuminate\Http\RedirectResponse;
@@ -17,27 +18,11 @@ class SettingsController extends Controller
 {
     private const PRIVATE_DISK = 'local';
 
-    public function index(Request $request): Response
+    public function clinic(Request $request): Response
     {
-        Gate::authorize('viewAny', AuditLog::class);
-
         $doctor = $request->user();
 
-        $recentLogs = AuditLog::query()
-            ->with('user:id,name,role')
-            ->latest()
-            ->limit(25)
-            ->get()
-            ->map(fn (AuditLog $log) => [
-                'id' => $log->id,
-                'user_name' => $log->user?->name ?? 'Sistema',
-                'action' => $log->action->value,
-                'auditable_type' => class_basename($log->auditable_type),
-                'auditable_id' => $log->auditable_id,
-                'created_at' => $log->created_at?->toIso8601String(),
-            ]);
-
-        return Inertia::render('Settings', [
+        return Inertia::render('Settings/Clinic', [
             'doctorProfile' => [
                 'name' => $doctor->name,
                 'email' => $doctor->email,
@@ -55,11 +40,33 @@ class SettingsController extends Controller
                     ? route('settings.profile-asset', ['type' => 'stamp']).'?v='.($doctor->updated_at?->timestamp ?? 0)
                     : null,
             ],
+        ]);
+    }
+
+    public function audit(Request $request): Response
+    {
+        Gate::authorize('viewAny', AuditLog::class);
+
+        $recentLogs = AuditLog::query()
+            ->with('user:id,name,role')
+            ->latest()
+            ->limit(25)
+            ->get()
+            ->map(fn (AuditLog $log) => [
+                'id' => $log->id,
+                'user_name' => $log->user?->name ?? 'Sistema',
+                'action' => $log->action->value,
+                'auditable_type' => class_basename($log->auditable_type),
+                'auditable_id' => $log->auditable_id,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]);
+
+        return Inertia::render('Settings/Audit', [
             'recentLogs' => $recentLogs,
         ]);
     }
 
-    public function updateProfile(UpdateDoctorProfileRequest $request): RedirectResponse
+    public function updateClinic(UpdateDoctorProfileRequest $request): RedirectResponse
     {
         $doctor = $request->user();
         $disk = Storage::disk(self::PRIVATE_DISK);
@@ -107,6 +114,40 @@ class SettingsController extends Controller
         $doctor->update($updates);
 
         return back()->with('success', 'Perfil del consultorio actualizado correctamente.');
+    }
+
+    public function schedule(Request $request): Response
+    {
+        $doctor = $request->user();
+
+        return Inertia::render('Settings/Schedule', [
+            'schedule' => $doctor->effectiveConsultationSchedule(),
+        ]);
+    }
+
+    public function updateSchedule(UpdateConsultationScheduleRequest $request): RedirectResponse
+    {
+        $doctor = $request->user();
+        $validated = $request->validated();
+
+        $days = [];
+        for ($d = 1; $d <= 7; $d++) {
+            $key = (string) $d;
+            $days[$key] = [
+                'enabled' => (bool) $validated['days'][$key]['enabled'],
+                'start' => (string) $validated['days'][$key]['start'],
+                'end' => (string) $validated['days'][$key]['end'],
+            ];
+        }
+
+        $doctor->update([
+            'consultation_schedule' => [
+                'slot_minutes' => (int) $validated['slot_minutes'],
+                'days' => $days,
+            ],
+        ]);
+
+        return back()->with('success', 'Horario de consulta guardado. El calendario ahora refleja tu disponibilidad.');
     }
 
     public function asset(Request $request, string $type): StreamedResponse

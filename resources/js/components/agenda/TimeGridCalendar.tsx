@@ -7,30 +7,38 @@ import {
     type MouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { AlertTriangle, CalendarOff, Plus, Settings2 } from 'lucide-react';
 import {
     HOUR_HEIGHT,
     MIN_SLOT_MINUTES,
     computeVisibleHours,
+    findNextEnabledDate,
     formatHourLabel,
     formatTime,
     formatWeekdayShort,
     getDateKey,
     getDayNumber,
+    getDaySchedule,
     getMinutesFromMidnight,
     getTodayKey,
+    isDayEnabledInSchedule,
     layoutDayAppointments,
     minutesToDateTimeLocal,
     pad2,
+    timeToMinutes,
 } from '@/components/agenda/calendarUtils';
 import { APPOINTMENT_STATUS_STYLES } from '@/components/agenda/statusStyles';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { AgendaAppointment } from '@/types';
+import type { AgendaAppointment, ConsultationSchedule } from '@/types';
 
 interface TimeGridCalendarProps {
     mode: 'day' | 'week';
     days: string[];
     appointments: AgendaAppointment[];
+    schedule?: ConsultationSchedule;
+    canEditSchedule?: boolean;
     onSelectAppointment: (appointment: AgendaAppointment) => void;
     onCreateAtSlot: (dateTimeLocal: string) => void;
     onMoveAppointment: (appointment: AgendaAppointment, newDateTimeLocal: string) => void;
@@ -69,6 +77,8 @@ export function TimeGridCalendar({
     mode,
     days,
     appointments,
+    schedule,
+    canEditSchedule = false,
     onSelectAppointment,
     onCreateAtSlot,
     onMoveAppointment,
@@ -82,6 +92,7 @@ export function TimeGridCalendar({
     const [hoverSlot, setHoverSlot] = useState<HoverSlot | null>(null);
     const [resizeState, setResizeState] = useState<ResizeState | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const draggingApptRef = useRef<AgendaAppointment | null>(null);
     const suppressNextClickRef = useRef(false);
 
     useEffect(() => {
@@ -126,9 +137,18 @@ export function TimeGridCalendar({
     }, [resizeState, onResizeAppointment]);
 
     const { startHour, endHour } = useMemo(
-        () => computeVisibleHours(appointments),
-        [appointments],
+        () => computeVisibleHours(appointments, schedule, days),
+        [appointments, schedule, days],
     );
+
+    const isMinuteBookable = (dayKey: string, minuteOfDay: number): boolean => {
+        if (!schedule) return true;
+        const cfg = getDaySchedule(schedule, dayKey);
+        if (!cfg || !cfg.enabled) return false;
+        const startMin = timeToMinutes(cfg.start);
+        const endMin = timeToMinutes(cfg.end);
+        return minuteOfDay >= startMin && minuteOfDay < endMin;
+    };
 
     const hours = useMemo(
         () => Array.from({ length: endHour - startHour }, (_, i) => startHour + i),
@@ -181,6 +201,7 @@ export function TimeGridCalendar({
         }
         const rect = event.currentTarget.getBoundingClientRect();
         const minutes = getSlotMinutesFromPointer(event.clientY, rect);
+        if (!isMinuteBookable(dayKey, minutes)) return;
         onCreateAtSlot(minutesToDateTimeLocal(dayKey, minutes));
     };
 
@@ -195,6 +216,10 @@ export function TimeGridCalendar({
         }
         const rect = event.currentTarget.getBoundingClientRect();
         const minutes = getSlotMinutesFromPointer(event.clientY, rect);
+        if (!isMinuteBookable(dayKey, minutes)) {
+            if (hoverSlot) setHoverSlot(null);
+            return;
+        }
         if (!hoverSlot || hoverSlot.dayKey !== dayKey || hoverSlot.minutes !== minutes) {
             setHoverSlot({ dayKey, minutes });
         }
@@ -205,19 +230,25 @@ export function TimeGridCalendar({
             event.preventDefault();
             return;
         }
-        setHoverSlot(null);
-        setDraggingAppt(appt);
+        draggingApptRef.current = appt;
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', String(appt.id));
+        // Defer React state updates so Chromium doesn't abort drag on synchronous re-render
+        window.requestAnimationFrame(() => {
+            setHoverSlot(null);
+            setDraggingAppt(appt);
+        });
     };
 
     const handleDragEnd = () => {
+        draggingApptRef.current = null;
         setDraggingAppt(null);
         setDragPreview(null);
     };
 
     const handleDragOver = (event: DragEvent<HTMLDivElement>, dayKey: string) => {
-        if (!draggingAppt) return;
+        const active = draggingApptRef.current ?? draggingAppt;
+        if (!active) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         const rect = event.currentTarget.getBoundingClientRect();
@@ -225,24 +256,33 @@ export function TimeGridCalendar({
         setDragPreview({
             dayKey,
             minutes,
-            durationMinutes: Math.max(15, draggingAppt.duration_minutes || 30),
+            durationMinutes: Math.max(15, active.duration_minutes || 30),
         });
     };
 
     const handleDrop = (event: DragEvent<HTMLDivElement>, dayKey: string) => {
         event.preventDefault();
-        if (!draggingAppt) return;
+        const transferredId = Number(event.dataTransfer.getData('text/plain'));
+        const apptToMove =
+            draggingApptRef.current ??
+            draggingAppt ??
+            (Number.isFinite(transferredId)
+                ? appointments.find((a) => a.id === transferredId) ?? null
+                : null);
+
+        draggingApptRef.current = null;
+        setDraggingAppt(null);
+        setDragPreview(null);
+
+        if (!apptToMove) return;
+
         const rect = event.currentTarget.getBoundingClientRect();
         const minutes = getDropMinutes(event.clientY, rect);
         const targetValue = minutesToDateTimeLocal(dayKey, minutes);
         const currentValue = minutesToDateTimeLocal(
-            getDateKey(draggingAppt.scheduled_at),
-            getMinutesFromMidnight(draggingAppt.scheduled_at),
+            getDateKey(apptToMove.scheduled_at),
+            getMinutesFromMidnight(apptToMove.scheduled_at),
         );
-
-        const apptToMove = draggingAppt;
-        setDraggingAppt(null);
-        setDragPreview(null);
 
         if (targetValue !== currentValue) {
             onMoveAppointment(apptToMove, targetValue);
@@ -263,19 +303,57 @@ export function TimeGridCalendar({
     };
 
     const isWeek = mode === 'week';
+    const gridTemplateColumns = isWeek
+        ? `60px repeat(${days.length}, minmax(0, 1fr))`
+        : '68px minmax(0, 1fr)';
+
+    // In Day view, if the chosen day is disabled in schedule and has no appointments, show a clean closed-day state
+    const isClosedSingleDay =
+        !isWeek &&
+        days.length === 1 &&
+        !isDayEnabledInSchedule(schedule, days[0]) &&
+        (appointmentsByDay[days[0]] ?? []).length === 0;
+
+    if (isClosedSingleDay) {
+        const nextOpenDay = findNextEnabledDate(days[0], schedule);
+        return (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center shadow-xs">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <CalendarOff className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-base font-semibold text-foreground">
+                    Día sin consulta según tu horario
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                    Este día está marcado como cerrado en la configuración de días y horas de consulta.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                    {nextOpenDay !== days[0] && onSelectDay && (
+                        <Button type="button" size="sm" onClick={() => onSelectDay(nextOpenDay)}>
+                            Ir al próximo día disponible
+                        </Button>
+                    )}
+                    {canEditSchedule && (
+                        <Button asChild type="button" size="sm" variant="outline">
+                            <Link href="/settings/schedule">
+                                <Settings2 className="h-3.5 w-3.5" />
+                                Configurar horario
+                            </Link>
+                        </Button>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             <div className="overflow-x-auto">
-                <div className={cn(isWeek && 'min-w-[740px]')}>
+                <div className={cn(isWeek && days.length >= 6 && 'min-w-[740px]', isWeek && days.length < 6 && 'min-w-[540px]')}>
                     {/* Sticky Day Headers */}
                     <div
-                        className={cn(
-                            'grid border-b border-border bg-card/95 backdrop-blur',
-                            isWeek
-                                ? 'grid-cols-[60px_repeat(7,minmax(0,1fr))]'
-                                : 'grid-cols-[68px_minmax(0,1fr)]',
-                        )}
+                        className="grid border-b border-border bg-card/95 backdrop-blur"
+                        style={{ gridTemplateColumns }}
                     >
                         <div className="flex items-end justify-end border-r border-border px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
                             Hora
@@ -375,16 +453,11 @@ export function TimeGridCalendar({
                         className="max-h-[680px] overflow-y-auto select-none"
                     >
                         <div
-                            className={cn(
-                                'relative grid',
-                                isWeek
-                                    ? 'grid-cols-[60px_repeat(7,minmax(0,1fr))]'
-                                    : 'grid-cols-[68px_minmax(0,1fr)]',
-                            )}
-                            style={{ height: `${totalHeight}px` }}
+                            className="relative grid"
+                            style={{ height: `${totalHeight}px`, gridTemplateColumns }}
                         >
                             {/* Time Gutter */}
-                            <div className="relative border-r border-border bg-muted/20">
+                            <div className="relative border-r border-border bg-muted/30">
                                 {hours.map((hour, index) => (
                                     <div
                                         key={hour}
@@ -392,10 +465,13 @@ export function TimeGridCalendar({
                                         style={{ height: `${HOUR_HEIGHT}px` }}
                                     >
                                         {index > 0 && (
-                                            <span className="absolute -top-2 right-2 text-[11px] font-medium tabular-nums text-muted-foreground">
+                                            <span className="absolute -top-2 right-2 text-[11px] font-semibold tabular-nums text-foreground/75">
                                                 {formatHourLabel(hour)}
                                             </span>
                                         )}
+                                        <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[9px] font-medium tabular-nums text-muted-foreground/65">
+                                            :30
+                                        </span>
                                     </div>
                                 ))}
 
@@ -434,23 +510,53 @@ export function TimeGridCalendar({
                                             }
                                         }}
                                         className={cn(
-                                            'relative border-r border-border last:border-r-0 transition-colors cursor-pointer',
-                                            isToday && 'bg-accent/20',
+                                            'relative border-r border-border last:border-r-0 transition-colors',
+                                            isToday && 'bg-accent/15',
                                         )}
                                     >
-                                        {/* Hour & Half-Hour Lines + Soft Off-Hours Shading */}
+                                        {/* Hour & Half-Hour Slots with Distinct Alternating Shading + Cursors */}
                                         {hours.map((hour) => {
-                                            const isOffHours = hour < 8 || hour >= 18;
+                                            const firstHalfBookable = isMinuteBookable(dayKey, hour * 60);
+                                            const secondHalfBookable = isMinuteBookable(dayKey, hour * 60 + 30);
+
                                             return (
                                                 <div
                                                     key={hour}
-                                                    className={cn(
-                                                        'border-b border-border/80',
-                                                        isOffHours && 'bg-muted/35',
-                                                    )}
+                                                    className="flex flex-col border-b border-slate-300/80 dark:border-slate-700"
                                                     style={{ height: `${HOUR_HEIGHT}px` }}
                                                 >
-                                                    <div className="h-1/2 border-b border-dashed border-border/45" />
+                                                    {/* First 30 min (:00 - :30) */}
+                                                    <div
+                                                        className={cn(
+                                                            'h-1/2 border-b border-dashed border-slate-300/75 dark:border-slate-700/80 transition-colors',
+                                                            firstHalfBookable
+                                                                ? isToday
+                                                                    ? 'bg-accent/20 cursor-pointer'
+                                                                    : 'bg-card cursor-pointer'
+                                                                : 'calendar-closed-hatch cursor-not-allowed',
+                                                        )}
+                                                        title={
+                                                            firstHalfBookable
+                                                                ? undefined
+                                                                : 'Horario no disponible para consultas'
+                                                        }
+                                                    />
+                                                    {/* Second 30 min (:30 - :00) */}
+                                                    <div
+                                                        className={cn(
+                                                            'h-1/2 transition-colors',
+                                                            secondHalfBookable
+                                                                ? isToday
+                                                                    ? 'bg-teal-50/55 dark:bg-teal-950/25 cursor-pointer'
+                                                                    : 'bg-slate-50/95 dark:bg-slate-800/35 cursor-pointer'
+                                                                : 'calendar-closed-hatch cursor-not-allowed',
+                                                        )}
+                                                        title={
+                                                            secondHalfBookable
+                                                                ? undefined
+                                                                : 'Horario no disponible para consultas'
+                                                        }
+                                                    />
                                                 </div>
                                             );
                                         })}
@@ -466,12 +572,12 @@ export function TimeGridCalendar({
                                                         top: `${((hoverSlot.minutes - startHour * 60) / 60) * HOUR_HEIGHT + 1}px`,
                                                         height: `${HOUR_HEIGHT / 2 - 2}px`,
                                                     }}
-                                                    className="pointer-events-none absolute inset-x-1 z-[5] flex items-center gap-1 rounded-md border border-dashed border-primary/45 bg-accent/80 px-2 text-[11px] font-medium text-primary tabular-nums transition-[top] duration-75"
+                                                    className="pointer-events-none absolute inset-x-1 z-[5] flex items-center gap-1.5 rounded-md border border-dashed border-primary border-l-[3.5px] bg-primary/10 px-2 text-[11px] font-semibold text-primary shadow-xs tabular-nums transition-[top] duration-75"
                                                 >
-                                                    <Plus className="h-3 w-3 shrink-0" />
+                                                    <Plus className="h-3.5 w-3.5 shrink-0" />
                                                     <span>{formatMinutesLabel(hoverSlot.minutes)}</span>
                                                     {!isWeek && (
-                                                        <span className="text-primary/80">
+                                                        <span className="font-medium text-primary/85">
                                                             · Clic para agendar
                                                         </span>
                                                     )}

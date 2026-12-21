@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { FileText, Pencil, Pill, Plus, TestTube2, Trash2 } from 'lucide-react';
 import { MedicalTemplateDialog } from '@/components/templates/MedicalTemplateDialog';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,6 @@ import type {
     MedicalTemplateItem,
     MedicalTemplateTypeOption,
     MedicalTemplateTypeValue,
-    SharedPageProps,
 } from '@/types';
 
 interface TemplatesIndexProps {
@@ -31,7 +30,6 @@ function getTypeIcon(type: MedicalTemplateTypeValue) {
 }
 
 export default function TemplatesIndex({ templates, templateTypes }: TemplatesIndexProps) {
-    const { flash } = usePage<SharedPageProps>().props;
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<MedicalTemplateItem | null>(null);
     const [filterType, setFilterType] = useState<'all' | MedicalTemplateTypeValue>('all');
@@ -80,12 +78,6 @@ export default function TemplatesIndex({ templates, templateTypes }: TemplatesIn
             <Head title="Plantillas" />
 
             <div className="space-y-4">
-                {flash.success && (
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-                        {flash.success}
-                    </div>
-                )}
-
                 <Card>
                     <CardHeader>
                         <CardTitle>Plantillas médicas</CardTitle>
