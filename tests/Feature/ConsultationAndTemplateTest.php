@@ -195,6 +195,39 @@ class ConsultationAndTemplateTest extends TestCase
         ]);
     }
 
+    public function test_consultation_sanitizes_rich_text_diagnosis_and_observations(): void
+    {
+        $this->actingAs($this->doctor)->post('/consultations', [
+            'appointment_id' => $this->appointment->id,
+            'patient_id' => $this->patient->id,
+            'chief_complaint' => 'Control mensual',
+            'diagnosis' => '<p><strong>Hipertensión</strong> leve</p><script>alert(1)</script><p onclick="evil()">Controlar</p>',
+            'observations' => '<h3>Plan</h3><ul><li>Dieta baja en sodio</li><li><em>Ejercicio</em> diario</li></ul><p style="color:red">Revisión en 30 días</p>',
+        ])->assertRedirect();
+
+        $consultation = Consultation::query()->firstOrFail();
+
+        $this->assertSame(
+            '<p><strong>Hipertensión</strong> leve</p><p>Controlar</p>',
+            $consultation->diagnosis,
+        );
+        $this->assertSame(
+            '<h3>Plan</h3><ul><li>Dieta baja en sodio</li><li><em>Ejercicio</em> diario</li></ul><p>Revisión en 30 días</p>',
+            $consultation->observations,
+        );
+
+        // Visually empty HTML is normalized to null
+        $this->actingAs($this->doctor)->put("/consultations/{$consultation->id}", [
+            'chief_complaint' => 'Control mensual',
+            'diagnosis' => '<p><br></p>',
+            'observations' => '<p>   </p>',
+        ])->assertRedirect();
+
+        $consultation->refresh();
+        $this->assertNull($consultation->diagnosis);
+        $this->assertNull($consultation->observations);
+    }
+
     public function test_duplicate_latest_prescription_returns_most_recent_items(): void
     {
         $olderConsultation = Consultation::create([

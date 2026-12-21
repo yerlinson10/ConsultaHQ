@@ -12,6 +12,7 @@ use App\Models\MedicalTemplate;
 use App\Models\Patient;
 use App\Models\PatientDocument;
 use App\Models\Prescription;
+use App\Support\RichTextSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,8 +78,8 @@ class ConsultationController extends Controller
                 'doctor_id' => $doctor->id,
                 'chief_complaint' => $request->string('chief_complaint')->trim()->toString(),
                 'symptoms' => $request->filled('symptoms') ? $request->string('symptoms')->trim()->toString() : null,
-                'diagnosis' => $request->filled('diagnosis') ? $request->string('diagnosis')->trim()->toString() : null,
-                'observations' => $request->filled('observations') ? $request->string('observations')->trim()->toString() : null,
+                'diagnosis' => RichTextSanitizer::sanitize($request->input('diagnosis')),
+                'observations' => RichTextSanitizer::sanitize($request->input('observations')),
             ]);
 
             $this->syncPrescription($consultation, $request);
@@ -129,8 +130,8 @@ class ConsultationController extends Controller
             $consultation->update([
                 'chief_complaint' => $request->string('chief_complaint')->trim()->toString(),
                 'symptoms' => $request->filled('symptoms') ? $request->string('symptoms')->trim()->toString() : null,
-                'diagnosis' => $request->filled('diagnosis') ? $request->string('diagnosis')->trim()->toString() : null,
-                'observations' => $request->filled('observations') ? $request->string('observations')->trim()->toString() : null,
+                'diagnosis' => RichTextSanitizer::sanitize($request->input('diagnosis')),
+                'observations' => RichTextSanitizer::sanitize($request->input('observations')),
             ]);
 
             $this->syncPrescription($consultation, $request);

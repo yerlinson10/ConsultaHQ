@@ -13,7 +13,7 @@
 @section('content')
     @if (!empty($consultation['diagnosis']))
         <div class="heading">Impresión diagnóstica</div>
-        <p class="body-text" style="margin-bottom: 24px;">{{ $consultation['diagnosis'] }}</p>
+        <div class="body-text rich-text" style="margin-bottom: 24px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['diagnosis']) !!}</div>
     @endif
 
     @php

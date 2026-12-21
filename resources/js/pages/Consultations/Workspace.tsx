@@ -8,6 +8,7 @@ import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import {
     Select,
     SelectContent,
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/AppLayout';
+import { appendRichText } from '@/lib/richText';
 import type {
     ActiveConsultationData,
     ConsultationTimelineItem,
@@ -103,17 +105,15 @@ export default function ConsultationWorkspace({
                 .filter(Boolean)
                 .join('\n');
 
-            setData('observations', data.observations ? `${data.observations}\n\n${block}` : block);
+            setData('observations', appendRichText(data.observations, block));
         } else {
             setData((prev) => ({
                 ...prev,
                 chief_complaint: c.chief_complaint || prev.chief_complaint,
                 symptoms: c.symptoms ? (prev.symptoms ? `${prev.symptoms}\n${c.symptoms}` : c.symptoms) : prev.symptoms,
-                diagnosis: c.diagnosis ? (prev.diagnosis ? `${prev.diagnosis}\n${c.diagnosis}` : c.diagnosis) : prev.diagnosis,
+                diagnosis: c.diagnosis ? appendRichText(prev.diagnosis, c.diagnosis) : prev.diagnosis,
                 observations: c.observations
-                    ? prev.observations
-                        ? `${prev.observations}\n\n${c.observations}`
-                        : c.observations
+                    ? appendRichText(prev.observations, c.observations)
                     : prev.observations,
             }));
         }
@@ -237,26 +237,36 @@ export default function ConsultationWorkspace({
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="diagnosis">Diagnóstico</Label>
-                                    <Textarea
+                                    <RichTextEditor
                                         id="diagnosis"
                                         value={data.diagnosis}
-                                        onChange={(e) => setData('diagnosis', e.target.value)}
+                                        onChange={(nextValue) => setData('diagnosis', nextValue)}
                                         placeholder="Impresión diagnóstica principal y diferenciales..."
-                                        className="min-h-[68px]"
+                                        editorClassName="min-h-[110px]"
                                     />
+                                    {errors.diagnosis && (
+                                        <p className="text-xs text-destructive">
+                                            {errors.diagnosis}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="observations">
                                         Informe médico / Observaciones
                                     </Label>
-                                    <Textarea
+                                    <RichTextEditor
                                         id="observations"
                                         value={data.observations}
-                                        onChange={(e) => setData('observations', e.target.value)}
+                                        onChange={(nextValue) => setData('observations', nextValue)}
                                         placeholder="Plan de seguimiento, informe médico o estudios solicitados..."
-                                        className="min-h-[120px]"
+                                        editorClassName="min-h-[180px]"
                                     />
+                                    {errors.observations && (
+                                        <p className="text-xs text-destructive">
+                                            {errors.observations}
+                                        </p>
+                                    )}
                                 </div>
                             </CardContent>
                         </Card>

@@ -36,12 +36,17 @@
 
     @if (!empty($consultation['diagnosis']))
         <div class="heading">Diagnóstico actual</div>
-        <p class="body-text">{{ $consultation['diagnosis'] }}</p>
+        <div class="body-text rich-text">{!! \App\Support\RichTextSanitizer::toHtml($consultation['diagnosis']) !!}</div>
     @endif
 
     @if (!empty($consultation['symptoms']) || !empty($consultation['observations']))
         <div class="heading">Resumen clínico</div>
-        <p class="body-muted">{{ trim(($consultation['symptoms'] ? $consultation['symptoms']."\n\n" : '').($consultation['observations'] ?? '')) }}</p>
+        @if (!empty($consultation['symptoms']))
+            <p class="body-muted" style="margin-bottom: {{ !empty($consultation['observations']) ? '10px' : '0' }};">{{ $consultation['symptoms'] }}</p>
+        @endif
+        @if (!empty($consultation['observations']))
+            <div class="body-muted rich-text">{!! \App\Support\RichTextSanitizer::toHtml($consultation['observations']) !!}</div>
+        @endif
     @endif
 
     <p style="margin-top: 24px; font-family: var(--font-serif); font-size: 11.5px; color: var(--ink-soft);">

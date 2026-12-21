@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toEditorHtml } from '@/lib/richText';
 import type {
     ConsultationTimelineItem,
     GeneratedDocumentItem,
@@ -90,14 +91,18 @@ export function ClinicalTimelinePanel({
                     <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                         Diagnóstico
                     </p>
-                    <p className="text-sm font-medium text-slate-800">{item.diagnosis}</p>
+                    <div
+                        className="rich-text-content rich-text-content--compact text-sm font-medium text-slate-800"
+                        dangerouslySetInnerHTML={{ __html: toEditorHtml(item.diagnosis) }}
+                    />
                 </div>
             )}
 
             {item.observations && (
-                <p className="line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
-                    {item.observations}
-                </p>
+                <div
+                    className="rich-text-content rich-text-content--compact line-clamp-3 text-xs text-muted-foreground"
+                    dangerouslySetInnerHTML={{ __html: toEditorHtml(item.observations) }}
+                />
             )}
 
             {item.prescription_items.length > 0 && (

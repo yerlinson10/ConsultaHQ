@@ -154,6 +154,41 @@
             color: var(--ink-soft);
             white-space: pre-wrap;
         }
+        .rich-text {
+            white-space: normal;
+        }
+        .rich-text p {
+            margin: 0 0 8px 0;
+        }
+        .rich-text p:last-child {
+            margin-bottom: 0;
+        }
+        .rich-text h3,
+        .rich-text h4 {
+            margin: 10px 0 4px 0;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--ink);
+        }
+        .rich-text h3:first-child,
+        .rich-text h4:first-child {
+            margin-top: 0;
+        }
+        .rich-text ul,
+        .rich-text ol {
+            margin: 4px 0 8px 0;
+            padding-left: 18px;
+        }
+        .rich-text li {
+            margin-bottom: 3px;
+        }
+        .rich-text blockquote {
+            margin: 6px 0;
+            padding-left: 10px;
+            border-left: 2px solid var(--hairline);
+            color: var(--ink-soft);
+            font-style: italic;
+        }
         /* Footer — only the two traditional signature lines */
         .signature-footer {
             margin-top: 36px;

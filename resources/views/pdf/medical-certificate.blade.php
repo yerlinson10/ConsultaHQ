@@ -11,9 +11,12 @@
         </p>
 
         @if (!empty($consultation['diagnosis']))
-            <p style="margin: 0 0 16px 0;">
-                <strong>Impresión diagnóstica:</strong> {{ $consultation['diagnosis'] }}.
-            </p>
+            <div style="margin: 0 0 16px 0;">
+                <strong>Impresión diagnóstica:</strong>
+                <div class="rich-text" style="display: block; margin-top: 4px;">
+                    {!! \App\Support\RichTextSanitizer::toHtml($consultation['diagnosis']) !!}
+                </div>
+            </div>
         @endif
 
         <div style="margin: 26px 0; padding: 18px 20px; background: var(--surface); text-align: center; font-family: var(--font-sans);">
@@ -28,9 +31,9 @@
 
         @if (!empty($extra['certificate_notes']) || !empty($consultation['observations']))
             <div class="heading" style="font-family: var(--font-sans);">Observaciones</div>
-            <p class="body-muted" style="font-family: var(--font-sans); margin-bottom: 18px;">
-                {{ $extra['certificate_notes'] ?: $consultation['observations'] }}
-            </p>
+            <div class="body-muted rich-text" style="font-family: var(--font-sans); margin-bottom: 18px;">
+                {!! \App\Support\RichTextSanitizer::toHtml($extra['certificate_notes'] ?: $consultation['observations']) !!}
+            </div>
         @endif
 
         <p style="margin: 20px 0 0 0;">

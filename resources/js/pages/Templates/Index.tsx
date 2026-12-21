@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AppLayout } from '@/layouts/AppLayout';
+import { stripHtml } from '@/lib/richText';
 import type {
     MedicalTemplateItem,
     MedicalTemplateTypeOption,
@@ -56,7 +57,7 @@ export default function TemplatesIndex({ templates, templateTypes }: TemplatesIn
             const count = tpl.content.studies?.length ?? 0;
             return `${count} estudio(s) incluido(s)`;
         }
-        return tpl.content.diagnosis || tpl.content.observations || 'Plantilla de informe médico';
+        return stripHtml(tpl.content.diagnosis) || stripHtml(tpl.content.observations) || 'Plantilla de informe médico';
     };
 
     return (
