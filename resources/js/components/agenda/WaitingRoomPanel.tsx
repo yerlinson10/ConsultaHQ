@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { router } from '@inertiajs/react';
-import { AlertTriangle, ArrowRight, Clock, Users } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { AlertTriangle, ArrowRight, Clock, Stethoscope, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import type { AgendaAppointment } from '@/types';
+import type { AgendaAppointment, SharedPageProps } from '@/types';
 
 interface WaitingRoomPanelProps {
     entries: AgendaAppointment[];
@@ -24,29 +24,32 @@ function getWaitTone(minutes: number): {
 } {
     if (minutes >= 30) {
         return {
-            containerClass: 'border-red-300 bg-red-50/70',
-            timerClass: 'bg-red-600 text-white',
+            containerClass: 'border-status-void-border bg-status-void-bg',
+            timerClass: 'bg-destructive text-destructive-foreground',
             badgeText: 'Demora crítica',
         };
     }
 
     if (minutes >= 20) {
         return {
-            containerClass: 'border-amber-300 bg-amber-50/80',
-            timerClass: 'bg-amber-500 text-white',
+            containerClass: 'border-status-pending-border bg-status-pending-bg',
+            timerClass: 'border border-status-pending-border bg-card text-status-pending-fg',
             badgeText: 'Atención pronto',
         };
     }
 
     return {
         containerClass: 'border-border bg-card',
-        timerClass: 'bg-teal-100 text-teal-800',
+        timerClass: 'border border-status-paid-border bg-status-paid-bg text-status-paid-fg',
         badgeText: 'En tiempo',
     };
 }
 
 export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
+    const { auth } = usePage<SharedPageProps>().props;
+    const isClinical = Boolean(auth.user?.can_access_clinical);
     const [nowMs, setNowMs] = useState(() => Date.now());
+    const [busyId, setBusyId] = useState<number | null>(null);
 
     useEffect(() => {
         const timer = window.setInterval(() => {
@@ -55,11 +58,20 @@ export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
         return () => window.clearInterval(timer);
     }, []);
 
-    const moveToConsultation = (appointmentId: number) => {
+    const moveToConsultation = (appointmentId: number, openWorkspace: boolean) => {
+        setBusyId(appointmentId);
         router.patch(
             `/appointments/${appointmentId}/status`,
             { status: 'in_consultation' },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (openWorkspace) {
+                        router.visit(`/appointments/${appointmentId}/consultation`);
+                    }
+                },
+                onFinish: () => setBusyId(null),
+            },
         );
     };
 
@@ -68,21 +80,21 @@ export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
             <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2 text-base">
-                        <Clock className="h-4 w-4 text-amber-600" />
+                        <Clock className="h-4 w-4 text-status-pending-fg" aria-hidden="true" />
                         En sala de espera
                     </CardTitle>
-                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900">
+                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-status-pending-border bg-status-pending-bg px-2 text-xs font-semibold tabular-nums text-status-pending-fg">
                         {entries.length}
                     </span>
                 </div>
                 <CardDescription>
-                    Cronómetro en vivo desde el check-in. Ámbar &ge; 20 min, rojo &ge; 30 min.
+                    Sincronización en vivo. Ámbar &ge; 20 min, rojo &ge; 30 min.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
                 {entries.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-8 text-center">
-                        <Users className="h-7 w-7 text-muted-foreground" />
+                        <Users className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                         <p className="mt-2 text-sm font-medium text-foreground">
                             Sala despejada
                         </p>
@@ -109,18 +121,32 @@ export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
-                                            <span className="truncate">{entry.patient_name}</span>
+                                        <div className="flex items-center gap-1.5">
+                                            <Link
+                                                href={`/patients/${entry.patient_id}`}
+                                                className="truncate text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                                            >
+                                                {entry.patient_name}
+                                            </Link>
                                             {entry.patient_has_allergies && (
                                                 <AlertTriangle
-                                                    className="h-3.5 w-3.5 shrink-0 text-red-600"
-                                                    aria-label="Tiene alergias registradas"
+                                                    className="h-3.5 w-3.5 shrink-0 text-status-void-fg"
+                                                    aria-label={
+                                                        entry.patient_allergies?.length
+                                                            ? `Alergias: ${entry.patient_allergies.join(', ')}`
+                                                            : 'Tiene alergias registradas'
+                                                    }
                                                 />
                                             )}
-                                        </p>
+                                        </div>
                                         <p className="truncate text-xs text-muted-foreground">
                                             {entry.doctor_name}
                                         </p>
+                                        {entry.patient_allergies && entry.patient_allergies.length > 0 && (
+                                            <p className="mt-0.5 truncate text-[11px] font-medium text-status-void-fg">
+                                                Alergias: {entry.patient_allergies.join(', ')}
+                                            </p>
+                                        )}
                                     </div>
                                     <span
                                         className={cn(
@@ -134,17 +160,27 @@ export function WaitingRoomPanel({ entries }: WaitingRoomPanelProps) {
 
                                 <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                                     <span>{minutes} min esperando</span>
-                                    <span>{tone.badgeText}</span>
+                                    <span className="font-medium">{tone.badgeText}</span>
                                 </div>
 
                                 <Button
                                     type="button"
                                     size="sm"
                                     className="w-full"
-                                    onClick={() => moveToConsultation(entry.id)}
+                                    loading={busyId === entry.id}
+                                    onClick={() => moveToConsultation(entry.id, isClinical)}
                                 >
-                                    Pasar a consulta
-                                    <ArrowRight className="h-3.5 w-3.5" />
+                                    {isClinical ? (
+                                        <>
+                                            <Stethoscope className="h-3.5 w-3.5" />
+                                            Iniciar consulta
+                                        </>
+                                    ) : (
+                                        <>
+                                            Pasar a consulta
+                                            <ArrowRight className="h-3.5 w-3.5" />
+                                        </>
+                                    )}
                                 </Button>
                             </div>
                         );

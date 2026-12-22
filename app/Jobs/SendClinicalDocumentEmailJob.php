@@ -27,6 +27,7 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
         public readonly string $recipientEmail,
         public readonly array $payload = [],
         public readonly ?string $customMessage = null,
+        public readonly ?int $requestedByUserId = null,
     ) {}
 
     public function handle(GotenbergPdfService $pdfService): void
@@ -45,10 +46,11 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
             consultation: $consultation,
             type: $pdfType,
             pdfBytes: $pdfBytes,
-            generatedByUserId: $consultation->doctor_id,
+            generatedByUserId: $this->requestedByUserId ?? $consultation->doctor_id,
             metadata: array_merge($this->payload, [
                 'channel' => 'email',
                 'recipient_email' => $this->recipientEmail,
+                'folio' => $viewData['documentFolio'] ?? null,
             ]),
         );
 
@@ -60,6 +62,8 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
             doctorName: $viewData['doctor']['name'],
             clinicName: $viewData['doctor']['clinic_name'] ?: config('app.name', 'ConsultaHQ'),
             customMessage: $this->customMessage,
+            clinicPhone: $viewData['doctor']['clinic_phone'] ?? null,
+            clinicAddress: $viewData['doctor']['clinic_address'] ?? null,
         ));
     }
 }

@@ -4,6 +4,12 @@ namespace App\Support;
 
 use App\Enums\ClinicalPdfType;
 use App\Models\Consultation;
+use BaconQrCode\Renderer\Color\Rgb;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\Fill;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 
@@ -40,16 +46,23 @@ class ClinicalPdfPayloadBuilder
      */
     public static function build(Consultation $consultation, ClinicalPdfType $type, array $input = []): array
     {
-        $consultation->loadMissing(['patient', 'doctor', 'prescription.items']);
+        $consultation->loadMissing(['patient', 'doctor', 'prescription.items', 'signedBy:id,name']);
 
         $doctor = $consultation->doctor;
         $patient = $consultation->patient;
         $prescription = $consultation->prescription;
 
+        $clinicNow = ClinicTime::now($doctor);
         $restDays = max(1, min(365, (int) ($input['rest_days'] ?? 3)));
-        $startDate = isset($input['start_date']) && $input['start_date'] !== ''
-            ? Carbon::parse((string) $input['start_date'])
-            : now();
+
+        $startDate = $clinicNow->copy();
+        if (isset($input['start_date']) && is_string($input['start_date']) && trim($input['start_date']) !== '') {
+            try {
+                $startDate = Carbon::parse($input['start_date']);
+            } catch (\Throwable) {
+                $startDate = $clinicNow->copy();
+            }
+        }
         $endDate = $startDate->copy()->addDays($restDays - 1);
 
         $selectedStudies = [];
@@ -60,18 +73,43 @@ class ClinicalPdfPayloadBuilder
             $selectedStudies = array_values(array_filter(array_map('trim', $raw)));
         }
 
+        $folio = strtoupper($type->filePrefix()).'-'.$consultation->id.'-'.$clinicNow->format('Ymd');
+        $verificationText = implode(' | ', array_filter([
+            'ConsultaHQ',
+            'Folio: '.$folio,
+            'Paciente: '.($patient?->full_name ?? 'Paciente'),
+            'Doc: '.($patient?->document_id ?? 'N/D'),
+            'Médico: '.($doctor?->name ?? 'Médico'),
+            $doctor?->license_number ? 'Exeq: '.$doctor->license_number : null,
+            'Fecha: '.$clinicNow->format('d/m/Y'),
+        ]));
+
+        $issuedAtLabel = match ($type) {
+            ClinicalPdfType::Prescription => 'Fecha de la receta',
+            ClinicalPdfType::LabOrder => 'Fecha de la orden',
+            ClinicalPdfType::MedicalCertificate => 'Fecha de emisión',
+            ClinicalPdfType::Referral => 'Fecha de referencia',
+            ClinicalPdfType::MedicalReport => 'Fecha del informe',
+        };
+
         return [
             'documentTitle' => $type->label(),
-            'issuedAt' => now()->format('d/m/Y'),
-            'validUntil' => now()->addDays(30)->format('d/m/Y'),
+            'documentFolio' => $folio,
+            'verificationQrSvg' => self::qrSvg($verificationText),
+            'issuedAtLabel' => $issuedAtLabel,
+            'issuedAt' => $clinicNow->format('d/m/Y'),
+            'validUntil' => $clinicNow->copy()->addDays(30)->format('d/m/Y'),
             'doctor' => [
                 'name' => $doctor?->name ?? 'Médico',
                 'email' => $doctor?->email,
                 'clinic_name' => $doctor?->clinic_name,
                 'clinic_address' => $doctor?->clinic_address,
                 'clinic_phone' => $doctor?->clinic_phone,
+                'clinic_rnc' => $doctor?->clinic_rnc,
+                'clinic_email' => $doctor?->clinic_email,
                 'specialty' => $doctor?->specialty,
                 'license_number' => $doctor?->license_number,
+                'logo_data_uri' => $doctor?->logoDataUri(),
                 'signature_data_uri' => $doctor?->signatureDataUri(),
                 'stamp_data_uri' => $doctor?->stampDataUri(),
             ],
@@ -80,6 +118,8 @@ class ClinicalPdfPayloadBuilder
                 'document_id' => $patient?->document_id,
                 'birth_date' => $patient?->birth_date?->format('d/m/Y'),
                 'age' => $patient?->birth_date ? $patient->birth_date->age.' años' : null,
+                'sex' => $patient?->sex,
+                'blood_type' => $patient?->blood_type,
                 'phone' => $patient?->phone,
                 'email' => $patient?->email,
                 'allergies' => $patient?->allergies ?? [],
@@ -89,8 +129,13 @@ class ClinicalPdfPayloadBuilder
                 'id' => $consultation->id,
                 'chief_complaint' => $consultation->chief_complaint,
                 'symptoms' => $consultation->symptoms,
+                'vital_signs' => $consultation->vital_signs ?? [],
                 'diagnosis' => $consultation->diagnosis,
+                'cie10_codes' => $consultation->cie10_codes ?? [],
                 'observations' => $consultation->observations,
+                'signed_at' => $consultation->signed_at
+                    ? ClinicTime::toClinic($consultation->signed_at, $doctor)->format('d/m/Y H:i')
+                    : null,
             ],
             'prescription' => [
                 'notes' => $prescription?->notes,
@@ -125,5 +170,21 @@ class ClinicalPdfPayloadBuilder
         $patientSlug = Str::slug($consultation->patient?->full_name ?? 'paciente');
 
         return "{$type->filePrefix()}-{$patientSlug}-{$consultation->id}.pdf";
+    }
+
+    public static function qrSvg(string $content): string
+    {
+        try {
+            $svg = (new Writer(
+                new ImageRenderer(
+                    new RendererStyle(64, 0, null, null, Fill::uniformColor(new Rgb(255, 255, 255), new Rgb(15, 23, 42))),
+                    new SvgImageBackEnd,
+                ),
+            ))->writeString($content);
+
+            return trim(substr($svg, (int) strpos($svg, "\n") + 1));
+        } catch (\Throwable) {
+            return '';
+        }
     }
 }

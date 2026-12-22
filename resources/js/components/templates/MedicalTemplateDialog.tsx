@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { router } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import {
     Select,
     SelectContent,
@@ -20,6 +21,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { TEMPLATE_PLACEHOLDERS } from '@/lib/clinicalData';
+import { appendRichText } from '@/lib/richText';
 import type {
     MedicalTemplateContent,
     MedicalTemplateItem,
@@ -54,6 +57,7 @@ export function MedicalTemplateDialog({
     const [name, setName] = useState('');
     const [processing, setProcessing] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
     // consultation_note fields
     const [chiefComplaint, setChiefComplaint] = useState('');
@@ -72,6 +76,7 @@ export function MedicalTemplateDialog({
     useEffect(() => {
         if (!open) return;
         setErrorMsg(null);
+        setFieldErrors({});
 
         if (template) {
             const c = template.content ?? {};
@@ -115,9 +120,14 @@ export function MedicalTemplateDialog({
         );
     };
 
+    const insertPlaceholder = (token: string) => {
+        setObservations((prev) => appendRichText(prev, token));
+    };
+
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setErrorMsg(null);
+        setFieldErrors({});
 
         let content: MedicalTemplateContent = {};
 
@@ -161,6 +171,7 @@ export function MedicalTemplateDialog({
             onFinish: () => setProcessing(false),
             onSuccess: () => onOpenChange(false),
             onError: (errors: Record<string, string>) => {
+                setFieldErrors(errors);
                 setErrorMsg(Object.values(errors)[0] ?? 'No se pudo guardar la plantilla.');
             },
         };
@@ -174,7 +185,7 @@ export function MedicalTemplateDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>
                         {isEditing ? 'Editar plantilla médica' : 'Nueva plantilla médica'}
@@ -186,7 +197,15 @@ export function MedicalTemplateDialog({
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     {errorMsg && (
-                        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                        <div
+                            role="alert"
+                            className="rounded-lg border px-3 py-2 text-xs font-medium"
+                            style={{
+                                borderColor: 'var(--status-void-border)',
+                                backgroundColor: 'var(--status-void-bg)',
+                                color: 'var(--status-void-fg)',
+                            }}
+                        >
                             {errorMsg}
                         </div>
                     )}
@@ -201,6 +220,9 @@ export function MedicalTemplateDialog({
                                 onChange={(e) => setName(e.target.value)}
                                 placeholder="Ej. Infección respiratoria leve"
                             />
+                            {fieldErrors.name && (
+                                <p className="text-xs text-destructive">{fieldErrors.name}</p>
+                            )}
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="tpl_type">Tipo *</Label>
@@ -225,43 +247,72 @@ export function MedicalTemplateDialog({
                     </div>
 
                     {type === 'consultation_note' && (
-                        <div className="space-y-3 rounded-lg border border-border bg-background/60 p-4">
-                            <div className="space-y-1">
-                                <Label>Motivo sugerido</Label>
+                        <div className="space-y-3.5 rounded-lg border border-border bg-muted/30 p-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_chief_complaint">Motivo sugerido</Label>
                                 <Input
+                                    id="tpl_chief_complaint"
                                     value={chiefComplaint}
                                     onChange={(e) => setChiefComplaint(e.target.value)}
-                                    placeholder="Ej. Control rutinario"
+                                    placeholder="Ej. Control rutinario de {{paciente_nombre}}"
                                 />
                             </div>
-                            <div className="space-y-1">
-                                <Label>Síntomas / Hallazgos</Label>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_symptoms">Síntomas / Hallazgos</Label>
                                 <Textarea
+                                    id="tpl_symptoms"
                                     value={symptoms}
                                     onChange={(e) => setSymptoms(e.target.value)}
                                 />
                             </div>
-                            <div className="space-y-1">
-                                <Label>Diagnóstico</Label>
-                                <Input
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_diagnosis">Diagnóstico</Label>
+                                <RichTextEditor
+                                    id="tpl_diagnosis"
                                     value={diagnosis}
-                                    onChange={(e) => setDiagnosis(e.target.value)}
+                                    onChange={setDiagnosis}
+                                    placeholder="Diagnóstico predefinido..."
+                                    editorClassName="min-h-[84px]"
                                 />
                             </div>
-                            <div className="space-y-1">
-                                <Label>Informe / Observaciones</Label>
-                                <Textarea
+                            <div className="space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label htmlFor="tpl_observations">Informe / Observaciones</Label>
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                        <Sparkles className="h-3 w-3 text-primary" />
+                                        Insertar variable dinámica:
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {TEMPLATE_PLACEHOLDERS.map((ph) => (
+                                        <button
+                                            key={ph.token}
+                                            type="button"
+                                            onClick={() => insertPlaceholder(ph.token)}
+                                            className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary"
+                                            title={ph.label}
+                                        >
+                                            {ph.token}
+                                        </button>
+                                    ))}
+                                </div>
+                                <RichTextEditor
+                                    id="tpl_observations"
                                     value={observations}
-                                    onChange={(e) => setObservations(e.target.value)}
+                                    onChange={setObservations}
+                                    placeholder="Texto del informe, recomendaciones o plan de seguimiento..."
+                                    editorClassName="min-h-[120px]"
                                 />
                             </div>
                         </div>
                     )}
 
                     {type === 'prescription_combo' && (
-                        <div className="space-y-3 rounded-lg border border-border bg-background/60 p-4">
+                        <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
                             <div className="flex items-center justify-between">
-                                <Label>Medicamentos del combo</Label>
+                                <span className="text-sm font-medium text-foreground">
+                                    Medicamentos del combo
+                                </span>
                                 <Button
                                     type="button"
                                     size="sm"
@@ -275,57 +326,84 @@ export function MedicalTemplateDialog({
                                 </Button>
                             </div>
                             {rxItems.map((item, idx) => (
-                                <div key={`tpl-rx-${idx}`} className="space-y-2 rounded-md border border-border bg-card p-3">
+                                <div
+                                    key={`tpl-rx-${idx}`}
+                                    className="space-y-2 rounded-md border border-border bg-card p-3"
+                                >
                                     <div className="grid gap-2 sm:grid-cols-12">
-                                        <Input
-                                            className="sm:col-span-5"
-                                            value={item.medication}
-                                            onChange={(e) =>
-                                                updateRxItem(idx, 'medication', e.target.value)
-                                            }
-                                            placeholder="Medicamento *"
-                                        />
-                                        <Input
-                                            className="sm:col-span-2"
-                                            value={item.dosage}
-                                            onChange={(e) =>
-                                                updateRxItem(idx, 'dosage', e.target.value)
-                                            }
-                                            placeholder="Dosis"
-                                        />
-                                        <Input
-                                            className="sm:col-span-2"
-                                            value={item.frequency}
-                                            onChange={(e) =>
-                                                updateRxItem(idx, 'frequency', e.target.value)
-                                            }
-                                            placeholder="Frecuencia"
-                                        />
-                                        <Input
-                                            className="sm:col-span-2"
-                                            value={item.duration}
-                                            onChange={(e) =>
-                                                updateRxItem(idx, 'duration', e.target.value)
-                                            }
-                                            placeholder="Duración"
-                                        />
+                                        <div className="sm:col-span-5">
+                                            <Label htmlFor={`tpl-rx-med-${idx}`} className="sr-only">
+                                                Medicamento {idx + 1}
+                                            </Label>
+                                            <Input
+                                                id={`tpl-rx-med-${idx}`}
+                                                value={item.medication}
+                                                onChange={(e) =>
+                                                    updateRxItem(idx, 'medication', e.target.value)
+                                                }
+                                                placeholder="Medicamento *"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label htmlFor={`tpl-rx-dos-${idx}`} className="sr-only">
+                                                Dosis {idx + 1}
+                                            </Label>
+                                            <Input
+                                                id={`tpl-rx-dos-${idx}`}
+                                                value={item.dosage}
+                                                onChange={(e) =>
+                                                    updateRxItem(idx, 'dosage', e.target.value)
+                                                }
+                                                placeholder="Dosis"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label htmlFor={`tpl-rx-freq-${idx}`} className="sr-only">
+                                                Frecuencia {idx + 1}
+                                            </Label>
+                                            <Input
+                                                id={`tpl-rx-freq-${idx}`}
+                                                value={item.frequency}
+                                                onChange={(e) =>
+                                                    updateRxItem(idx, 'frequency', e.target.value)
+                                                }
+                                                placeholder="Frecuencia"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label htmlFor={`tpl-rx-dur-${idx}`} className="sr-only">
+                                                Duración {idx + 1}
+                                            </Label>
+                                            <Input
+                                                id={`tpl-rx-dur-${idx}`}
+                                                value={item.duration}
+                                                onChange={(e) =>
+                                                    updateRxItem(idx, 'duration', e.target.value)
+                                                }
+                                                placeholder="Duración"
+                                            />
+                                        </div>
                                         <Button
                                             type="button"
                                             size="icon"
                                             variant="ghost"
-                                            className="h-9 w-9 text-destructive sm:col-span-1"
+                                            className="h-9 w-9 text-destructive hover:bg-destructive/10 sm:col-span-1"
                                             disabled={rxItems.length === 1}
                                             onClick={() =>
                                                 setRxItems((prev) =>
                                                     prev.filter((_, i) => i !== idx),
                                                 )
                                             }
-                                            aria-label="Quitar medicamento"
+                                            aria-label={`Quitar medicamento ${idx + 1}`}
                                         >
                                             <Trash2 className="h-4 w-4" />
                                         </Button>
                                     </div>
+                                    <Label htmlFor={`tpl-rx-inst-${idx}`} className="sr-only">
+                                        Indicaciones medicamento {idx + 1}
+                                    </Label>
                                     <Input
+                                        id={`tpl-rx-inst-${idx}`}
                                         value={item.instructions}
                                         onChange={(e) =>
                                             updateRxItem(idx, 'instructions', e.target.value)
@@ -334,9 +412,10 @@ export function MedicalTemplateDialog({
                                     />
                                 </div>
                             ))}
-                            <div className="space-y-1">
-                                <Label>Notas generales</Label>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_rx_notes">Notas generales</Label>
                                 <Textarea
+                                    id="tpl_rx_notes"
                                     value={rxNotes}
                                     onChange={(e) => setRxNotes(e.target.value)}
                                     className="min-h-[64px]"
@@ -346,18 +425,23 @@ export function MedicalTemplateDialog({
                     )}
 
                     {type === 'lab_order' && (
-                        <div className="space-y-3 rounded-lg border border-border bg-background/60 p-4">
-                            <div className="space-y-1">
-                                <Label>Estudios solicitados (uno por línea) *</Label>
+                        <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_studies">
+                                    Estudios solicitados (uno por línea) *
+                                </Label>
                                 <Textarea
+                                    id="tpl_studies"
                                     value={studiesText}
                                     onChange={(e) => setStudiesText(e.target.value)}
                                     placeholder={'Hemograma completo\nGlucemia en ayunas\nPerfil lipídico'}
+                                    className="min-h-[100px]"
                                 />
                             </div>
-                            <div className="space-y-1">
-                                <Label>Indicaciones</Label>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tpl_lab_instructions">Indicaciones</Label>
                                 <Textarea
+                                    id="tpl_lab_instructions"
                                     value={labInstructions}
                                     onChange={(e) => setLabInstructions(e.target.value)}
                                     placeholder="Ej. Acudir con 10 horas de ayuno."
@@ -376,8 +460,8 @@ export function MedicalTemplateDialog({
                         >
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={processing}>
-                            {processing ? 'Guardando...' : isEditing ? 'Actualizar' : 'Crear plantilla'}
+                        <Button type="submit" loading={processing}>
+                            {isEditing ? 'Actualizar' : 'Crear plantilla'}
                         </Button>
                     </DialogFooter>
                 </form>

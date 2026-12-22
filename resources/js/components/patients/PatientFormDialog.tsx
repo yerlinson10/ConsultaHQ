@@ -1,14 +1,16 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useForm } from '@inertiajs/react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import {
     CEDULA_MAX_LENGTH,
     PHONE_MAX_LENGTH,
     formatCedula,
     formatPhone,
 } from '@/lib/formatters';
+import { quickCreateInsurer, resolvePatientInsurerId } from '@/lib/insurers';
 import {
     Dialog,
     DialogContent,
@@ -19,13 +21,21 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { PatientDetail } from '@/types';
+import type { InsurerItem, PatientDetail } from '@/types';
 
 interface PatientFormDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     patient?: PatientDetail | null;
+    insurers?: InsurerItem[];
     canViewClinical: boolean;
 }
 
@@ -34,31 +44,46 @@ interface PatientFormData {
     last_name: string;
     document_id: string;
     birth_date: string;
+    sex: string;
+    blood_type: string;
     phone: string;
     email: string;
     address: string;
+    insurer_id: string;
     insurance_provider: string;
     insurance_number: string;
     emergency_contact_name: string;
     emergency_contact_phone: string;
     allergies: string[];
+    chronic_conditions: string[];
+    habitual_medications: string[];
     background_notes: string;
 }
 
-function buildInitialData(patient?: PatientDetail | null): PatientFormData {
+function buildInitialData(patient?: PatientDetail | null, insurers: InsurerItem[] = []): PatientFormData {
+    const resolvedInsurerId = resolvePatientInsurerId(
+        insurers,
+        patient?.insurer_id,
+        patient?.insurance_provider,
+    );
     return {
         first_name: patient?.first_name ?? '',
         last_name: patient?.last_name ?? '',
         document_id: formatCedula(patient?.document_id ?? ''),
         birth_date: patient?.birth_date ?? '',
+        sex: patient?.sex ?? '',
+        blood_type: patient?.blood_type ?? '',
         phone: formatPhone(patient?.phone ?? ''),
         email: patient?.email ?? '',
         address: patient?.address ?? '',
+        insurer_id: resolvedInsurerId,
         insurance_provider: patient?.insurance_provider ?? '',
         insurance_number: patient?.insurance_number ?? '',
         emergency_contact_name: patient?.emergency_contact_name ?? '',
         emergency_contact_phone: formatPhone(patient?.emergency_contact_phone ?? ''),
         allergies: patient?.allergies ?? [],
+        chronic_conditions: patient?.chronic_conditions ?? [],
+        habitual_medications: patient?.habitual_medications ?? [],
         background_notes: patient?.background_notes ?? '',
     };
 }
@@ -67,21 +92,57 @@ export function PatientFormDialog({
     open,
     onOpenChange,
     patient,
+    insurers = [],
     canViewClinical,
 }: PatientFormDialogProps) {
     const isEditing = Boolean(patient);
     const [allergyInput, setAllergyInput] = useState('');
+    const [chronicInput, setChronicInput] = useState('');
+    const [medInput, setMedInput] = useState('');
+    const [availableInsurers, setAvailableInsurers] = useState<InsurerItem[]>(insurers);
 
-    const { data, setData, post, put, processing, errors, reset, clearErrors } =
-        useForm<PatientFormData>(buildInitialData(patient));
+    const { data, setData, post, put, transform, processing, errors, reset, clearErrors } =
+        useForm<PatientFormData>(buildInitialData(patient, insurers));
+
+    useEffect(() => {
+        setAvailableInsurers(insurers);
+    }, [insurers]);
 
     useEffect(() => {
         if (open) {
-            setData(buildInitialData(patient));
+            setData(buildInitialData(patient, insurers));
             setAllergyInput('');
+            setChronicInput('');
+            setMedInput('');
             clearErrors();
         }
-    }, [open, patient]);
+    }, [open, patient, insurers]);
+
+    const insurerOptions = useMemo(
+        () =>
+            availableInsurers
+                .filter((i) => i.is_active !== false)
+                .map((i) => ({
+                    value: String(i.id),
+                    label: i.name,
+                    description: i.code || undefined,
+                    keywords: i.code || '',
+                })),
+        [availableInsurers],
+    );
+
+    const handleQuickCreateInsurer = async (name: string): Promise<string | null> => {
+        const created = await quickCreateInsurer(name);
+        setAvailableInsurers((prev) =>
+            prev.some((i) => i.id === created.id) ? prev : [...prev, created],
+        );
+        setData((prev) => ({
+            ...prev,
+            insurer_id: String(created.id),
+            insurance_provider: created.name,
+        }));
+        return String(created.id);
+    };
 
     const addAllergy = () => {
         const trimmed = allergyInput.trim();
@@ -109,6 +170,13 @@ export function PatientFormDialog({
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+
+        transform((current) => ({
+            ...current,
+            sex: current.sex || null,
+            blood_type: current.blood_type || null,
+            insurer_id: current.insurer_id ? Number(current.insurer_id) : null,
+        }));
 
         const options = {
             preserveScroll: true,
@@ -196,6 +264,42 @@ export function PatientFormDialog({
                                 <p className="text-xs text-destructive">{errors.birth_date}</p>
                             )}
                         </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="patient_sex">Sexo</Label>
+                            <Select
+                                value={data.sex || 'none'}
+                                onValueChange={(v) => setData('sex', v === 'none' ? '' : v)}
+                            >
+                                <SelectTrigger id="patient_sex">
+                                    <SelectValue placeholder="No especificado" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="none">No especificado</SelectItem>
+                                    <SelectItem value="F">Femenino</SelectItem>
+                                    <SelectItem value="M">Masculino</SelectItem>
+                                    <SelectItem value="O">Otro</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="patient_blood_type">Tipo de sangre</Label>
+                            <Select
+                                value={data.blood_type || 'none'}
+                                onValueChange={(v) => setData('blood_type', v === 'none' ? '' : v)}
+                            >
+                                <SelectTrigger id="patient_blood_type">
+                                    <SelectValue placeholder="Desconocido" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="none">Desconocido</SelectItem>
+                                    {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bt) => (
+                                        <SelectItem key={bt} value={bt}>
+                                            {bt}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
                     </div>
 
                     {/* Contacto */}
@@ -244,11 +348,25 @@ export function PatientFormDialog({
                     <div className="grid gap-4 rounded-lg border border-border bg-background/60 p-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="insurance_provider">ARS / Seguro médico</Label>
-                            <Input
+                            <SearchableSelect
                                 id="insurance_provider"
-                                value={data.insurance_provider}
-                                onChange={(e) => setData('insurance_provider', e.target.value)}
-                                placeholder="Ej. Humano, Senasa, Universal"
+                                value={data.insurer_id}
+                                onValueChange={(insurerId) => {
+                                    const matched = availableInsurers.find(
+                                        (i) => String(i.id) === insurerId,
+                                    );
+                                    setData((prev) => ({
+                                        ...prev,
+                                        insurer_id: insurerId,
+                                        insurance_provider: matched?.name ?? '',
+                                    }));
+                                }}
+                                options={insurerOptions}
+                                placeholder="Privado / Sin seguro"
+                                searchPlaceholder="Buscar o crear aseguradora..."
+                                clearLabel="Privado (sin seguro)"
+                                quickCreateLabel="Crear aseguradora"
+                                onQuickCreate={handleQuickCreateInsurer}
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -286,9 +404,9 @@ export function PatientFormDialog({
                     </div>
 
                     {/* Alergias críticas */}
-                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
-                        <Label htmlFor="allergy_input" className="flex items-center gap-1.5 text-amber-900">
-                            <AlertTriangle className="h-4 w-4 text-red-600" />
+                    <div className="space-y-2 rounded-lg border border-status-pending-border bg-status-pending-bg p-4">
+                        <Label htmlFor="allergy_input" className="flex items-center gap-1.5 text-status-pending-fg">
+                            <AlertTriangle className="h-4 w-4 text-status-void-fg" />
                             Alergias críticas
                         </Label>
                         <div className="flex gap-2">
@@ -298,13 +416,12 @@ export function PatientFormDialog({
                                 onChange={(e) => setAllergyInput(e.target.value)}
                                 onKeyDown={handleAllergyKeyDown}
                                 placeholder="Ej. Penicilina, Látex, AINEs (presiona Enter)"
-                                className="bg-white"
                             />
                             <Button
                                 type="button"
                                 variant="outline"
                                 onClick={addAllergy}
-                                className="shrink-0 bg-white"
+                                className="shrink-0"
                             >
                                 <Plus className="h-4 w-4" />
                                 Agregar
@@ -315,13 +432,13 @@ export function PatientFormDialog({
                                 {data.allergies.map((allergy) => (
                                     <span
                                         key={allergy}
-                                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800"
+                                        className="inline-flex items-center gap-1 rounded-full border border-status-void-border bg-status-void-bg px-2.5 py-0.5 text-xs font-medium text-status-void-fg"
                                     >
                                         {allergy}
                                         <button
                                             type="button"
                                             onClick={() => removeAllergy(allergy)}
-                                            className="rounded-full p-0.5 hover:bg-red-200/70 cursor-pointer"
+                                            className="rounded-full p-0.5 hover:bg-destructive/20 cursor-pointer"
                                             aria-label={`Quitar alergia ${allergy}`}
                                         >
                                             <X className="h-3 w-3" />
@@ -335,21 +452,149 @@ export function PatientFormDialog({
                         )}
                     </div>
 
-                    {/* Antecedentes rápidos (solo médico) */}
+                    {/* Antecedentes y lista de problemas (solo médico) */}
                     {canViewClinical && (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="background_notes">
-                                Antecedentes rápidos
-                            </Label>
-                            <Textarea
-                                id="background_notes"
-                                value={data.background_notes}
-                                onChange={(e) => setData('background_notes', e.target.value)}
-                                placeholder="Hipertensión, cirugías previas, antecedentes familiares..."
-                            />
-                            {errors.background_notes && (
-                                <p className="text-xs text-destructive">{errors.background_notes}</p>
-                            )}
+                        <div className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="chronic_input">Condiciones crónicas</Label>
+                                    <div className="flex gap-1.5">
+                                        <Input
+                                            id="chronic_input"
+                                            value={chronicInput}
+                                            onChange={(e) => setChronicInput(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    const t = chronicInput.trim();
+                                                    if (t && !data.chronic_conditions.includes(t)) {
+                                                        setData('chronic_conditions', [...data.chronic_conditions, t]);
+                                                    }
+                                                    setChronicInput('');
+                                                }
+                                            }}
+                                            placeholder="Ej. HTA, Diabetes tipo 2"
+                                        />
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            aria-label="Agregar condición crónica"
+                                            onClick={() => {
+                                                const t = chronicInput.trim();
+                                                if (t && !data.chronic_conditions.includes(t)) {
+                                                    setData('chronic_conditions', [...data.chronic_conditions, t]);
+                                                }
+                                                setChronicInput('');
+                                            }}
+                                        >
+                                            <Plus className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                    {data.chronic_conditions.length > 0 && (
+                                        <div className="flex flex-wrap gap-1 pt-1">
+                                            {data.chronic_conditions.map((item) => (
+                                                <span
+                                                    key={item}
+                                                    className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs text-foreground"
+                                                >
+                                                    {item}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setData(
+                                                                'chronic_conditions',
+                                                                data.chronic_conditions.filter((x) => x !== item),
+                                                            )
+                                                        }
+                                                        aria-label={`Quitar ${item}`}
+                                                        className="rounded-full p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="habitual_med_input">Medicación habitual</Label>
+                                    <div className="flex gap-1.5">
+                                        <Input
+                                            id="habitual_med_input"
+                                            value={medInput}
+                                            onChange={(e) => setMedInput(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    const t = medInput.trim();
+                                                    if (t && !data.habitual_medications.includes(t)) {
+                                                        setData('habitual_medications', [...data.habitual_medications, t]);
+                                                    }
+                                                    setMedInput('');
+                                                }
+                                            }}
+                                            placeholder="Ej. Losartán 50mg"
+                                        />
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            aria-label="Agregar medicación habitual"
+                                            onClick={() => {
+                                                const t = medInput.trim();
+                                                if (t && !data.habitual_medications.includes(t)) {
+                                                    setData('habitual_medications', [...data.habitual_medications, t]);
+                                                }
+                                                setMedInput('');
+                                            }}
+                                        >
+                                            <Plus className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                    {data.habitual_medications.length > 0 && (
+                                        <div className="flex flex-wrap gap-1 pt-1">
+                                            {data.habitual_medications.map((item) => (
+                                                <span
+                                                    key={item}
+                                                    className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs text-foreground"
+                                                >
+                                                    {item}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setData(
+                                                                'habitual_medications',
+                                                                data.habitual_medications.filter((x) => x !== item),
+                                                            )
+                                                        }
+                                                        aria-label={`Quitar ${item}`}
+                                                        className="rounded-full p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="background_notes">
+                                    Antecedentes rápidos
+                                </Label>
+                                <Textarea
+                                    id="background_notes"
+                                    value={data.background_notes}
+                                    onChange={(e) => setData('background_notes', e.target.value)}
+                                    placeholder="Cirugías previas, antecedentes familiares, hábitos..."
+                                />
+                                {errors.background_notes && (
+                                    <p className="text-xs text-destructive">{errors.background_notes}</p>
+                                )}
+                            </div>
                         </div>
                     )}
 

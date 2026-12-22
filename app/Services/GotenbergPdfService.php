@@ -46,11 +46,12 @@ class GotenbergPdfService
             'paperWidth' => '8.5',
             'paperHeight' => '11',
             'marginTop' => '0.45',
-            'marginBottom' => '0.45',
+            'marginBottom' => '0.55',
             'marginLeft' => '0.5',
             'marginRight' => '0.5',
             'printBackground' => 'true',
             'preferCssPageSize' => 'true',
+            'displayHeaderFooter' => 'true',
         ];
 
         $formFields = array_map(
@@ -58,10 +59,25 @@ class GotenbergPdfService
             array_merge($defaults, $options),
         );
 
+        $headerHtml = '<!DOCTYPE html><html><head><style>body{margin:0;}</style></head><body></body></html>';
+        $footerHtml = '<!DOCTYPE html><html><head><style>'
+            .'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:8px;color:#64748b;width:100%;margin:0;padding:0 20mm;display:flex;justify-content:space-between;}'
+            .'</style></head><body>'
+            .'<span>ConsultaHQ · Documento clínico confidencial</span>'
+            .'<span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span>'
+            .'</body></html>';
+
         try {
-            $response = Http::timeout($this->timeout)
-                ->attach('files', $html, 'index.html', ['Content-Type' => 'text/html; charset=UTF-8'])
-                ->post($endpoint, $formFields);
+            $request = Http::timeout($this->timeout)
+                ->attach('files', $html, 'index.html', ['Content-Type' => 'text/html; charset=UTF-8']);
+
+            if (($formFields['displayHeaderFooter'] ?? 'false') === 'true') {
+                $request = $request
+                    ->attach('files', $headerHtml, 'header.html', ['Content-Type' => 'text/html; charset=UTF-8'])
+                    ->attach('files', $footerHtml, 'footer.html', ['Content-Type' => 'text/html; charset=UTF-8']);
+            }
+
+            $response = $request->post($endpoint, $formFields);
         } catch (ConnectionException $exception) {
             $localPdf = $this->renderWithLocalChromium($html);
             if ($localPdf !== null) {

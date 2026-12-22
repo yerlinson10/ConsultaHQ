@@ -1,10 +1,18 @@
-import { type FormEvent } from 'react';
-import { Head, useForm } from '@inertiajs/react';
-import { Stethoscope } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Eye, EyeOff, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
-export default function Login() {
+interface LoginProps {
+    status?: string | null;
+}
+
+export default function Login({ status }: LoginProps) {
+    const [showPassword, setShowPassword] = useState(false);
+
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -33,6 +41,20 @@ export default function Login() {
                     </p>
                 </div>
 
+                {status && (
+                    <div
+                        role="status"
+                        className="rounded-lg border px-3.5 py-2.5 text-xs font-medium"
+                        style={{
+                            borderColor: 'var(--status-paid-border)',
+                            backgroundColor: 'var(--status-paid-bg)',
+                            color: 'var(--status-paid-fg)',
+                        }}
+                    >
+                        {status}
+                    </div>
+                )}
+
                 <Card>
                     <CardHeader>
                         <CardTitle>Iniciar sesión</CardTitle>
@@ -43,21 +65,17 @@ export default function Login() {
                     <CardContent>
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="space-y-1.5">
-                                <label
-                                    htmlFor="email"
-                                    className="text-sm font-medium text-foreground"
-                                >
-                                    Correo electrónico
-                                </label>
-                                <input
+                                <Label htmlFor="email">Correo electrónico</Label>
+                                <Input
                                     id="email"
                                     type="email"
                                     autoComplete="email"
+                                    autoFocus
                                     required
                                     value={data.email}
+                                    aria-invalid={Boolean(errors.email)}
                                     onChange={(e) => setData('email', e.target.value)}
-                                    placeholder="doctor@consultahq.test"
-                                    className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    placeholder="doctor@consultahq.do"
                                 />
                                 {errors.email && (
                                     <p className="text-xs text-destructive">{errors.email}</p>
@@ -65,27 +83,49 @@ export default function Login() {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label
-                                    htmlFor="password"
-                                    className="text-sm font-medium text-foreground"
-                                >
-                                    Contraseña
-                                </label>
-                                <input
-                                    id="password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    required
-                                    value={data.password}
-                                    onChange={(e) => setData('password', e.target.value)}
-                                    className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                />
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label htmlFor="password">Contraseña</Label>
+                                    <Link
+                                        href="/forgot-password"
+                                        className="text-xs font-medium text-primary hover:underline"
+                                    >
+                                        ¿Olvidaste tu contraseña?
+                                    </Link>
+                                </div>
+                                <div className="relative">
+                                    <Input
+                                        id="password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        autoComplete="current-password"
+                                        required
+                                        value={data.password}
+                                        aria-invalid={Boolean(errors.password)}
+                                        onChange={(e) => setData('password', e.target.value)}
+                                        className="pr-9"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((prev) => !prev)}
+                                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        aria-label={
+                                            showPassword
+                                                ? 'Ocultar contraseña'
+                                                : 'Mostrar contraseña'
+                                        }
+                                    >
+                                        {showPassword ? (
+                                            <EyeOff className="h-4 w-4" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </button>
+                                </div>
                                 {errors.password && (
                                     <p className="text-xs text-destructive">{errors.password}</p>
                                 )}
                             </div>
 
-                            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                                 <input
                                     type="checkbox"
                                     checked={data.remember}
@@ -95,8 +135,8 @@ export default function Login() {
                                 Mantener sesión iniciada
                             </label>
 
-                            <Button type="submit" className="w-full" disabled={processing}>
-                                {processing ? 'Ingresando...' : 'Ingresar'}
+                            <Button type="submit" className="w-full" loading={processing}>
+                                Ingresar
                             </Button>
                         </form>
                     </CardContent>

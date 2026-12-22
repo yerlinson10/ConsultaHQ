@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     ChevronsUpDown,
@@ -7,11 +7,13 @@ import {
     Moon,
     PanelLeftClose,
     PanelLeftOpen,
+    Search,
     Settings,
     Stethoscope,
     Sun,
 } from 'lucide-react';
 import { SidebarNav } from '@/components/layout/SidebarNav';
+import { CommandPalette } from '@/components/ui/command-palette';
 import { useAppearance } from '@/hooks/useAppearance';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +37,8 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import type { AuthUser, SharedPageProps } from '@/types';
+
+const SIDEBAR_STORAGE_KEY = 'consultahq_sidebar_collapsed';
 
 interface AppLayoutProps {
     title: string;
@@ -77,6 +81,7 @@ function UserFooter({
                 <DropdownMenuTrigger asChild>
                     <button
                         type="button"
+                        aria-label={collapsed ? `Menú de usuario: ${user.name}` : undefined}
                         className={cn(
                             'flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
                             collapsed && 'justify-center',
@@ -95,7 +100,7 @@ function UserFooter({
                                         {user.role_label}
                                     </p>
                                 </div>
-                                <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                             </>
                         )}
                     </button>
@@ -153,7 +158,29 @@ function UserFooter({
 export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps) {
     const { auth, app } = usePage<SharedPageProps>().props;
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
+    const [commandOpen, setCommandOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    });
+
+    const toggleCollapsed = (next: boolean) => {
+        setCollapsed(next);
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+        }
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setCommandOpen((prev) => !prev);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
     const user = auth.user;
 
@@ -162,7 +189,7 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
     }
 
     return (
-        <TooltipProvider delayDuration={150}>
+        <TooltipProvider delayDuration={600}>
             <div className="flex h-screen overflow-hidden bg-background text-foreground">
                 {/* Desktop Sidebar */}
                 <aside
@@ -177,9 +204,12 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                             collapsed ? 'justify-center' : 'justify-between',
                         )}
                     >
-                        <div className="flex items-center gap-2.5 overflow-hidden">
+                        <Link
+                            href="/dashboard"
+                            className="flex items-center gap-2.5 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                                <Stethoscope className="h-4 w-4" />
+                                <Stethoscope className="h-4 w-4" aria-hidden="true" />
                             </div>
                             {!collapsed && (
                                 <div className="min-w-0">
@@ -191,14 +221,14 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                                     </p>
                                 </div>
                             )}
-                        </div>
+                        </Link>
                         {!collapsed && (
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-muted-foreground"
-                                onClick={() => setCollapsed(true)}
+                                onClick={() => toggleCollapsed(true)}
                                 aria-label="Contraer menú lateral"
                             >
                                 <PanelLeftClose className="h-4 w-4" />
@@ -212,8 +242,8 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-muted-foreground"
-                                onClick={() => setCollapsed(false)}
+                                className="h-9 w-9 text-muted-foreground"
+                                onClick={() => toggleCollapsed(false)}
                                 aria-label="Expandir menú lateral"
                             >
                                 <PanelLeftOpen className="h-4 w-4" />
@@ -227,7 +257,7 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
 
                 {/* Main Content */}
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
+                    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:px-6">
                         <div className="flex min-w-0 items-center gap-3">
                             {/* Mobile Drawer Trigger */}
                             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -236,18 +266,18 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        className="lg:hidden"
+                                        className="h-10 w-10 lg:hidden"
                                         aria-label="Abrir menú de navegación"
                                     >
                                         <Menu className="h-5 w-5" />
                                     </Button>
                                 </SheetTrigger>
-                                <SheetContent side="left" className="p-0">
+                                <SheetContent side="left" className="p-0" closeLabel="Cerrar menú de navegación">
                                     <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4">
                                         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                                            <Stethoscope className="h-4 w-4" />
+                                            <Stethoscope className="h-4 w-4" aria-hidden="true" />
                                         </div>
-                                        <div>
+                                        <div className="min-w-0">
                                             <SheetTitle>{app.name}</SheetTitle>
                                             <SheetDescription>
                                                 Menú lateral de navegación del consultorio
@@ -283,11 +313,28 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                             </div>
                         </div>
 
-                        {actions && (
-                            <div className="flex shrink-0 items-center gap-2">
-                                {actions}
-                            </div>
-                        )}
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCommandOpen(true)}
+                                aria-label="Búsqueda rápida (Ctrl+K)"
+                                className="h-9 gap-2 px-2.5 text-muted-foreground sm:px-3"
+                            >
+                                <Search className="h-4 w-4" aria-hidden="true" />
+                                <span className="hidden text-xs md:inline">Buscar paciente…</span>
+                                <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground lg:inline">
+                                    ⌘K
+                                </kbd>
+                            </Button>
+
+                            {actions && (
+                                <div className="flex shrink-0 items-center gap-2">
+                                    {actions}
+                                </div>
+                            )}
+                        </div>
                     </header>
 
                     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -297,6 +344,12 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
                     </div>
                 </div>
             </div>
+
+            <CommandPalette
+                open={commandOpen}
+                onOpenChange={setCommandOpen}
+                user={user}
+            />
         </TooltipProvider>
     );
 }

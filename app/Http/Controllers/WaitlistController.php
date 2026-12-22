@@ -7,13 +7,16 @@ use App\Enums\WaitlistStatus;
 use App\Http\Requests\ConvertWaitlistEntryRequest;
 use App\Http\Requests\StoreWaitlistEntryRequest;
 use App\Models\Appointment;
+use App\Models\User;
 use App\Models\WaitlistEntry;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class WaitlistController extends Controller
 {
@@ -50,21 +53,40 @@ class WaitlistController extends Controller
     {
         Gate::authorize('convert', $waitlistEntry);
 
-        DB::transaction(function () use ($request, $waitlistEntry): void {
+        $doctorId = (int) $request->input('doctor_id');
+        $scheduledAt = Carbon::parse($request->string('scheduled_at')->toString());
+        $duration = (int) $request->input('duration_minutes', 30);
+
+        DB::transaction(function () use ($request, $waitlistEntry, $doctorId, $scheduledAt, $duration): void {
+            $lockedEntry = WaitlistEntry::query()->whereKey($waitlistEntry->id)->lockForUpdate()->first();
+            if (! $lockedEntry || $lockedEntry->status !== WaitlistStatus::Waiting) {
+                throw ValidationException::withMessages([
+                    'waitlist_entry' => 'Esta entrada ya fue convertida o no está en espera.',
+                ]);
+            }
+
+            User::query()->whereKey($doctorId)->lockForUpdate()->first();
+            if (Appointment::hasDoctorOverlap($doctorId, $scheduledAt, $duration)) {
+                throw ValidationException::withMessages([
+                    'scheduled_at' => 'El médico ya tiene una cita que se solapa con ese horario.',
+                ]);
+            }
+
             Appointment::query()->create([
-                'patient_id' => $waitlistEntry->patient_id,
-                'doctor_id' => (int) $request->input('doctor_id'),
-                'scheduled_at' => Carbon::parse($request->string('scheduled_at')->toString()),
-                'duration_minutes' => (int) $request->input('duration_minutes', 30),
+                'patient_id' => $lockedEntry->patient_id,
+                'doctor_id' => $doctorId,
+                'scheduled_at' => $scheduledAt,
+                'duration_minutes' => $duration,
                 'status' => AppointmentStatus::Scheduled,
                 'reason' => $request->filled('reason') ? $request->string('reason')->trim()->toString() : 'Reasignación desde lista de espera',
                 'notes' => $request->filled('notes')
                     ? $request->string('notes')->trim()->toString()
-                    : $waitlistEntry->notes,
+                    : $lockedEntry->notes,
+                'confirmation_token' => Str::random(40),
                 'created_by' => $request->user()?->id,
             ]);
 
-            $waitlistEntry->update([
+            $lockedEntry->update([
                 'status' => WaitlistStatus::Scheduled,
             ]);
         });

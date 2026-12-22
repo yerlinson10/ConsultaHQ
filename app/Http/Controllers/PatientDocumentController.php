@@ -23,7 +23,7 @@ class PatientDocumentController extends Controller
 
         $user = $request->user();
         $file = $request->file('file');
-        $extension = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
+        $extension = strtolower($file->extension() ?: $file->guessExtension() ?: 'bin');
         $storagePath = "patient-documents/{$patient->id}/".Str::uuid().".{$extension}";
 
         Storage::disk(self::PRIVATE_DISK)->putFileAs(
@@ -36,18 +36,24 @@ class PatientDocumentController extends Controller
             ? $request->boolean('is_clinical_sensitive')
             : false;
 
-        $patient->documents()->create([
-            'uploaded_by' => $user->id,
-            'title' => $request->string('title')->trim()->toString(),
-            'category' => $request->string('category')->toString(),
-            'is_clinical_sensitive' => $isSensitive,
-            'file_path' => $storagePath,
-            'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
-            'file_size' => $file->getSize() ?: 0,
-            'notes' => $request->filled('notes')
-                ? $request->string('notes')->trim()->toString()
-                : null,
-        ]);
+        try {
+            $patient->documents()->create([
+                'uploaded_by' => $user->id,
+                'title' => $request->string('title')->trim()->toString(),
+                'category' => $request->string('category')->toString(),
+                'is_clinical_sensitive' => $isSensitive,
+                'file_path' => $storagePath,
+                'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+                'file_size' => $file->getSize() ?: 0,
+                'notes' => $request->filled('notes')
+                    ? $request->string('notes')->trim()->toString()
+                    : null,
+            ]);
+        } catch (\Throwable $e) {
+            Storage::disk(self::PRIVATE_DISK)->delete($storagePath);
+
+            throw $e;
+        }
 
         return back()->with('success', 'Documento subido correctamente.');
     }
@@ -112,12 +118,13 @@ class PatientDocumentController extends Controller
         abort_unless($document->patient_id === $patient->id, 404);
         Gate::authorize('delete', $document);
 
-        $disk = Storage::disk(self::PRIVATE_DISK);
-        if ($disk->exists($document->file_path)) {
-            $disk->delete($document->file_path);
-        }
-
+        $filePath = $document->file_path;
         $document->delete();
+
+        $disk = Storage::disk(self::PRIVATE_DISK);
+        if ($filePath && $disk->exists($filePath)) {
+            $disk->delete($filePath);
+        }
 
         return back()->with('success', 'Documento eliminado.');
     }

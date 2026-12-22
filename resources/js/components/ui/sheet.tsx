@@ -14,7 +14,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
     <SheetPrimitive.Overlay
         ref={ref}
-        className={cn('fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]', className)}
+        className={cn('fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]', className)}
         {...props}
     />
 ));
@@ -23,18 +23,19 @@ SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 interface SheetContentProps
     extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content> {
     side?: 'left' | 'right';
+    closeLabel?: string;
 }
 
 const SheetContent = React.forwardRef<
     React.ComponentRef<typeof SheetPrimitive.Content>,
     SheetContentProps
->(({ side = 'left', className, children, ...props }, ref) => (
+>(({ side = 'left', closeLabel = 'Cerrar panel', className, children, ...props }, ref) => (
     <SheetPortal>
         <SheetOverlay />
         <SheetPrimitive.Content
             ref={ref}
             className={cn(
-                'fixed inset-y-0 z-50 flex w-72 max-w-[85vw] flex-col bg-sidebar shadow-xl transition ease-in-out',
+                'fixed inset-y-0 z-50 flex w-72 max-w-[85vw] flex-col bg-sidebar text-foreground shadow-xl',
                 side === 'left' ? 'left-0 border-r border-sidebar-border' : 'right-0 border-l border-sidebar-border',
                 className,
             )}
@@ -42,8 +43,8 @@ const SheetContent = React.forwardRef<
         >
             {children}
             <SheetPrimitive.Close
-                className="absolute right-3 top-3 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                aria-label="Cerrar menú"
+                className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                aria-label={closeLabel}
             >
                 <X className="h-4 w-4" />
             </SheetPrimitive.Close>

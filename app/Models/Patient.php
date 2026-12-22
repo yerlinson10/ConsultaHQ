@@ -17,14 +17,19 @@ use Illuminate\Support\Facades\DB;
     'last_name',
     'document_id',
     'birth_date',
+    'sex',
+    'blood_type',
     'phone',
     'email',
     'address',
     'insurance_provider',
+    'insurer_id',
     'insurance_number',
     'emergency_contact_name',
     'emergency_contact_phone',
     'allergies',
+    'chronic_conditions',
+    'habitual_medications',
     'background_notes',
     'general_report',
     'general_report_version',
@@ -40,6 +45,8 @@ class Patient extends Model
         return [
             'birth_date' => 'date',
             'allergies' => 'array',
+            'chronic_conditions' => 'array',
+            'habitual_medications' => 'array',
             'general_report_version' => 'integer',
             'general_report_updated_at' => 'datetime',
         ];
@@ -48,6 +55,11 @@ class Patient extends Model
     public function generalReportUpdatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'general_report_updated_by');
+    }
+
+    public function insurer(): BelongsTo
+    {
+        return $this->belongsTo(Insurer::class);
     }
 
     public function appointments(): HasMany
@@ -129,5 +141,10 @@ class Patient extends Model
     public function getFullNameAttribute(): string
     {
         return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birth_date?->age;
     }
 }

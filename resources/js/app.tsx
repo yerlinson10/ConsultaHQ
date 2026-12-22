@@ -24,17 +24,17 @@ router.on('success', (event) => {
     emitFlashToasts(flash);
 });
 
+const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
+
 createInertiaApp({
     title: (title) => (title ? `${title} — ${appName}` : appName),
-    resolve: (name) => {
-        const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx', {
-            eager: true,
-        });
-        const page = pages[`./pages/${name}.tsx`];
-        if (!page) {
+    resolve: async (name) => {
+        const loader = pages[`./pages/${name}.tsx`];
+        if (!loader) {
             throw new Error(`Inertia page not found: ./pages/${name}.tsx`);
         }
-        return page;
+        const mod = await loader();
+        return mod.default;
     },
     setup({ el, App, props }) {
         emitFlashToasts(props.initialPage.props.flash as Partial<FlashMessages> | undefined);

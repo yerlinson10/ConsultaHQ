@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { AppearanceMode } from '@/types';
 
@@ -71,6 +71,8 @@ export const initializeTheme = (): void => {
 };
 
 export function useAppearance(serverAppearance?: AppearanceMode) {
+    const lastSyncedServerRef = useRef<AppearanceMode | undefined>(undefined);
+
     const [appearance, setAppearance] = useState<AppearanceMode>(() => {
         if (typeof window === 'undefined') {
             return serverAppearance ?? 'system';
@@ -82,15 +84,18 @@ export function useAppearance(serverAppearance?: AppearanceMode) {
         applyTheme(appearance),
     );
 
+    // Sync cross-device preference updates when serverAppearance changes
     useEffect(() => {
-        if (serverAppearance && isValidAppearance(serverAppearance)) {
-            const currentStored = window.localStorage.getItem(STORAGE_KEY);
-            if (!currentStored) {
-                persistClientAppearance(serverAppearance);
-                setAppearance(serverAppearance);
-                setResolvedTheme(applyTheme(serverAppearance));
-            }
+        if (!serverAppearance || !isValidAppearance(serverAppearance)) {
+            return;
         }
+        if (lastSyncedServerRef.current === serverAppearance) {
+            return;
+        }
+        lastSyncedServerRef.current = serverAppearance;
+        persistClientAppearance(serverAppearance);
+        setAppearance(serverAppearance);
+        setResolvedTheme(applyTheme(serverAppearance));
     }, [serverAppearance]);
 
     useEffect(() => {
@@ -113,6 +118,7 @@ export function useAppearance(serverAppearance?: AppearanceMode) {
 
     const updateAppearance = useCallback(
         (nextMode: AppearanceMode, persistToServer = true) => {
+            lastSyncedServerRef.current = nextMode;
             setAppearance(nextMode);
             persistClientAppearance(nextMode);
             setResolvedTheme(applyTheme(nextMode));

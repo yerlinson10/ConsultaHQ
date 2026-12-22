@@ -26,7 +26,19 @@ class ClinicalPdfController extends Controller
         $pdfType = ClinicalPdfType::tryFrom($type);
         abort_if($pdfType === null, 404);
 
-        $query = $request->query();
+        $allowedKeys = [
+            'studies',
+            'other_studies',
+            'instructions',
+            'rest_days',
+            'start_date',
+            'certificate_notes',
+            'referred_to',
+            'urgency',
+            'referral_reason',
+            'download',
+        ];
+        $query = $request->only($allowedKeys);
         $viewData = ClinicalPdfPayloadBuilder::build($consultation, $pdfType, $query);
         $filename = ClinicalPdfPayloadBuilder::filename($consultation, $pdfType);
         $pdfBytes = $pdfService->renderView($pdfType->viewName(), $viewData);
@@ -36,7 +48,10 @@ class ClinicalPdfController extends Controller
             type: $pdfType,
             pdfBytes: $pdfBytes,
             generatedByUserId: $request->user()->id,
-            metadata: array_merge($query, ['channel' => $request->boolean('download') ? 'download' : 'preview']),
+            metadata: array_merge($query, [
+                'channel' => $request->boolean('download') ? 'download' : 'preview',
+                'folio' => $viewData['documentFolio'] ?? null,
+            ]),
         );
 
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
@@ -78,6 +93,7 @@ class ClinicalPdfController extends Controller
             recipientEmail: $validated['email'],
             payload: $validated,
             customMessage: $validated['message'] ?? null,
+            requestedByUserId: $request->user()->id,
         );
 
         return back()->with(

@@ -8,6 +8,7 @@ import {
     Shield,
     ShieldCheck,
     User,
+    Users,
     type LucideIcon,
 } from 'lucide-react';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -58,6 +59,12 @@ const CLINIC_ITEMS: SettingsNavItem[] = [
         doctorOnly: true,
     },
     {
+        title: 'Equipo y personal',
+        href: '/settings/team',
+        icon: Users,
+        doctorOnly: true,
+    },
+    {
         title: 'Auditoría',
         href: '/settings/audit',
         icon: Shield,
@@ -81,36 +88,42 @@ export function SettingsLayout({ children, wide = false }: SettingsLayoutProps) 
     return (
         <AppLayout
             title="Configuración"
-            subtitle="Gestiona tu cuenta personal, seguridad, apariencia y preferencias"
+            subtitle="Gestiona tu cuenta personal, seguridad, consultorio y equipo"
         >
             <div className="mx-auto max-w-5xl space-y-6">
                 {/* Mobile horizontal settings strip */}
-                <nav
-                    aria-label="Secciones de configuración"
-                    className="flex gap-1.5 overflow-x-auto pb-1 md:hidden"
-                >
-                    {allMobileItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = currentPath === item.href;
+                <div className="relative md:hidden">
+                    <nav
+                        aria-label="Secciones de configuración"
+                        className="flex gap-1.5 overflow-x-auto pb-1 pr-6"
+                    >
+                        {allMobileItems.map((item) => {
+                            const Icon = item.icon;
+                            const active = currentPath === item.href;
 
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                aria-current={active ? 'page' : undefined}
-                                className={cn(
-                                    'inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                    active
-                                        ? 'bg-accent text-accent-foreground'
-                                        : 'bg-card text-muted-foreground border border-border hover:bg-secondary hover:text-foreground',
-                                )}
-                            >
-                                <Icon className="h-4 w-4 shrink-0" />
-                                {item.title}
-                            </Link>
-                        );
-                    })}
-                </nav>
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cn(
+                                        'inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        active
+                                            ? 'bg-accent text-accent-foreground'
+                                            : 'border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground',
+                                    )}
+                                >
+                                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    {item.title}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 right-0 bottom-1 w-8 bg-gradient-to-l from-background to-transparent"
+                    />
+                </div>
 
                 <div className="flex flex-col gap-8 md:flex-row">
                     {/* Desktop vertical settings navigation */}
@@ -137,6 +150,7 @@ export function SettingsLayout({ children, wide = false }: SettingsLayoutProps) 
                                             )}
                                         >
                                             <Icon
+                                                aria-hidden="true"
                                                 className={cn(
                                                     'h-4 w-4 shrink-0',
                                                     active ? 'text-primary' : 'text-muted-foreground',
@@ -170,6 +184,7 @@ export function SettingsLayout({ children, wide = false }: SettingsLayoutProps) 
                                                 )}
                                             >
                                                 <Icon
+                                                    aria-hidden="true"
                                                     className={cn(
                                                         'h-4 w-4 shrink-0',
                                                         active ? 'text-primary' : 'text-muted-foreground',

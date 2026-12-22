@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -60,6 +60,13 @@ function parseIsoDate(value: string): { year: number; month: number; day: number
     const month = Number(match[2]) - 1;
     const day = Number(match[3]);
     if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+
+    // Validate real calendar date (rejects e.g. 2026-02-31)
+    const d = new Date(year, month, day);
+    if (d.getFullYear() !== year || d.getMonth() !== month || d.getDate() !== day) {
+        return null;
+    }
+
     return { year, month, day };
 }
 
@@ -94,7 +101,7 @@ function formatDisplayDateTime(value: string): string {
 
 function buildCalendarDays(viewYear: number, viewMonth: number) {
     const firstDay = new Date(viewYear, viewMonth, 1);
-    const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const startOffset = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const daysInPrevMonth = new Date(viewYear, viewMonth, 0).getDate();
 
@@ -129,6 +136,8 @@ interface CalendarGridProps {
     selectedDate: string;
     onSelectDate: (isoDate: string) => void;
     disableFuture?: boolean;
+    minDate?: string;
+    maxDate?: string;
     minYear?: number;
     maxYear?: number;
 }
@@ -137,6 +146,8 @@ function CalendarGrid({
     selectedDate,
     onSelectDate,
     disableFuture = false,
+    minDate,
+    maxDate,
     minYear = 1920,
     maxYear = new Date().getFullYear() + 5,
 }: CalendarGridProps) {
@@ -150,6 +161,14 @@ function CalendarGrid({
 
     const [viewYear, setViewYear] = useState(parsedSelected?.year ?? initialNow.getFullYear());
     const [viewMonth, setViewMonth] = useState(parsedSelected?.month ?? initialNow.getMonth());
+
+    // Keep grid synchronized whenever selectedDate changes externally (e.g. clicking "Hoy")
+    useEffect(() => {
+        if (parsedSelected) {
+            setViewYear(parsedSelected.year);
+            setViewMonth(parsedSelected.month);
+        }
+    }, [parsedSelected?.year, parsedSelected?.month]);
 
     const years = useMemo(() => {
         const list: number[] = [];
@@ -182,7 +201,6 @@ function CalendarGrid({
 
     return (
         <div className="w-[268px] space-y-3">
-            {/* Month / Year Navigation */}
             <div className="flex items-center gap-1.5">
                 <Button
                     type="button"
@@ -199,7 +217,7 @@ function CalendarGrid({
                     value={String(viewMonth)}
                     onValueChange={(v) => setViewMonth(Number(v))}
                 >
-                    <SelectTrigger className="h-8 flex-1 px-2 text-xs font-medium">
+                    <SelectTrigger className="h-8 flex-1 px-2 text-xs font-medium" aria-label="Mes">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -215,7 +233,7 @@ function CalendarGrid({
                     value={String(viewYear)}
                     onValueChange={(v) => setViewYear(Number(v))}
                 >
-                    <SelectTrigger className="h-8 w-[76px] px-2 text-xs font-medium">
+                    <SelectTrigger className="h-8 w-[76px] px-2 text-xs font-medium" aria-label="Año">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -239,8 +257,7 @@ function CalendarGrid({
                 </Button>
             </div>
 
-            {/* Weekday Headers */}
-            <div className="grid grid-cols-7 gap-0.5 text-center">
+            <div className="grid grid-cols-7 gap-0.5 text-center" aria-hidden="true">
                 {WEEKDAYS.map((day) => (
                     <span
                         key={day}
@@ -251,22 +268,26 @@ function CalendarGrid({
                 ))}
             </div>
 
-            {/* Day Grid */}
-            <div className="grid grid-cols-7 gap-0.5">
+            <div role="grid" aria-label={`${MONTHS[viewMonth]} ${viewYear}`} className="grid grid-cols-7 gap-0.5">
                 {cells.map((cell) => {
                     const iso = toIsoDate(cell.year, cell.month, cell.day);
                     const isSelected = iso === selectedDate;
                     const isToday = iso === today;
-                    const isDisabled = disableFuture && iso > today;
+                    const isDisabled =
+                        (disableFuture && iso > today) ||
+                        (minDate ? iso < minDate : false) ||
+                        (maxDate ? iso > maxDate : false);
 
                     return (
                         <button
                             key={iso}
                             type="button"
                             disabled={isDisabled}
+                            aria-selected={isSelected}
+                            aria-label={`${cell.day} de ${MONTHS[cell.month]} de ${cell.year}`}
                             onClick={() => onSelectDate(iso)}
                             className={cn(
-                                'flex h-8 w-full items-center justify-center rounded-md text-xs transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-30',
+                                'flex h-8 w-full items-center justify-center rounded-md text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:cursor-not-allowed disabled:opacity-30',
                                 cell.outside && !isSelected && 'text-muted-foreground/50',
                                 !cell.outside && !isSelected && 'text-foreground hover:bg-secondary',
                                 isToday && !isSelected && 'border border-primary/50 font-semibold text-primary',
@@ -288,8 +309,12 @@ interface DatePickerProps {
     onChange: (value: string) => void;
     placeholder?: string;
     disableFuture?: boolean;
+    minDate?: string;
+    maxDate?: string;
     clearable?: boolean;
+    disabled?: boolean;
     className?: string;
+    ariaLabel?: string;
 }
 
 export function DatePicker({
@@ -298,8 +323,12 @@ export function DatePicker({
     onChange,
     placeholder = 'Seleccionar fecha...',
     disableFuture = false,
+    minDate,
+    maxDate,
     clearable = true,
+    disabled = false,
     className,
+    ariaLabel,
 }: DatePickerProps) {
     const [open, setOpen] = useState(false);
 
@@ -315,72 +344,70 @@ export function DatePicker({
     };
 
     return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <button
-                    id={id}
-                    type="button"
-                    className={cn(
-                        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-left text-sm shadow-xs transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer',
-                        !value && 'text-muted-foreground',
-                        className,
-                    )}
-                >
-                    <span className="flex min-w-0 items-center gap-2 truncate">
-                        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="truncate">
-                            {value ? formatDisplayDate(value) : placeholder}
+        <div className={cn('relative flex w-full items-center', className)}>
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <button
+                        id={id}
+                        type="button"
+                        disabled={disabled}
+                        aria-label={ariaLabel}
+                        className={cn(
+                            'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-left text-sm shadow-xs transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer',
+                            clearable && value && 'pr-8',
+                            !value && 'text-muted-foreground',
+                        )}
+                    >
+                        <span className="flex min-w-0 items-center gap-2 truncate">
+                            <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            <span className="truncate tabular-nums">
+                                {value ? formatDisplayDate(value) : placeholder}
+                            </span>
                         </span>
-                    </span>
-                    {clearable && value && (
-                        <span
-                            role="button"
-                            tabIndex={0}
-                            aria-label="Limpiar fecha"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onChange('');
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                    e.stopPropagation();
-                                    onChange('');
-                                }
-                            }}
-                            className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </span>
-                    )}
-                </button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto space-y-2.5 p-3">
-                <CalendarGrid
-                    selectedDate={value}
-                    onSelectDate={handleSelect}
-                    disableFuture={disableFuture}
-                />
-                <div className="flex items-center justify-between border-t border-border pt-2">
-                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={handleToday}>
-                        Hoy
-                    </Button>
-                    {clearable && value && (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs text-muted-foreground"
-                            onClick={() => {
-                                onChange('');
-                                setOpen(false);
-                            }}
-                        >
-                            Limpiar
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto space-y-2.5 p-3">
+                    <CalendarGrid
+                        selectedDate={value}
+                        onSelectDate={handleSelect}
+                        disableFuture={disableFuture}
+                        minDate={minDate}
+                        maxDate={maxDate}
+                    />
+                    <div className="flex items-center justify-between border-t border-border pt-2">
+                        <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" onClick={handleToday}>
+                            Hoy
                         </Button>
-                    )}
-                </div>
-            </PopoverContent>
-        </Popover>
+                        {clearable && value && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 text-xs text-muted-foreground"
+                                onClick={() => {
+                                    onChange('');
+                                    setOpen(false);
+                                }}
+                            >
+                                Limpiar
+                            </Button>
+                        )}
+                    </div>
+                </PopoverContent>
+            </Popover>
+
+            {/* Sibling clear button — avoids invalid nested interactive button inside button */}
+            {clearable && value && !disabled && (
+                <button
+                    type="button"
+                    aria-label="Limpiar fecha"
+                    onClick={() => onChange('')}
+                    className="absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                    <X className="h-3.5 w-3.5" />
+                </button>
+            )}
+        </div>
     );
 }
 
@@ -390,6 +417,7 @@ interface DateTimePickerProps {
     onChange: (value: string) => void;
     placeholder?: string;
     minuteStep?: number;
+    disabled?: boolean;
     className?: string;
 }
 
@@ -399,6 +427,7 @@ export function DateTimePicker({
     onChange,
     placeholder = 'Seleccionar fecha y hora...',
     minuteStep = 5,
+    disabled = false,
     className,
 }: DateTimePickerProps) {
     const [open, setOpen] = useState(false);
@@ -436,14 +465,15 @@ export function DateTimePicker({
                 <button
                     id={id}
                     type="button"
+                    disabled={disabled}
                     className={cn(
-                        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-left text-sm shadow-xs transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer',
+                        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-left text-sm shadow-xs transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer',
                         !value && 'text-muted-foreground',
                         className,
                     )}
                 >
                     <span className="flex min-w-0 items-center gap-2 truncate">
-                        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span className="truncate tabular-nums">
                             {value ? formatDisplayDateTime(value) : placeholder}
                         </span>
@@ -460,7 +490,7 @@ export function DateTimePicker({
 
                 <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                        <Clock className="h-3.5 w-3.5" />
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         Hora
                     </span>
                     <div className="flex items-center gap-1">
@@ -468,7 +498,7 @@ export function DateTimePicker({
                             value={selectedHour}
                             onValueChange={(h) => updateValue(ensureDate(), h, selectedMinute)}
                         >
-                            <SelectTrigger className="h-8 w-[64px] px-2 text-xs font-medium tabular-nums">
+                            <SelectTrigger className="h-8 w-[64px] px-2 text-xs font-medium tabular-nums" aria-label="Hora">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -484,7 +514,7 @@ export function DateTimePicker({
                             value={selectedMinute}
                             onValueChange={(m) => updateValue(ensureDate(), selectedHour, m)}
                         >
-                            <SelectTrigger className="h-8 w-[64px] px-2 text-xs font-medium tabular-nums">
+                            <SelectTrigger className="h-8 w-[64px] px-2 text-xs font-medium tabular-nums" aria-label="Minutos">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -503,7 +533,7 @@ export function DateTimePicker({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-7 text-xs"
+                        className="h-8 text-xs"
                         onClick={() => {
                             const now = new Date();
                             updateValue(
@@ -515,7 +545,7 @@ export function DateTimePicker({
                     >
                         Hoy
                     </Button>
-                    <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setOpen(false)}>
+                    <Button type="button" size="sm" className="h-8 text-xs" onClick={() => setOpen(false)}>
                         Listo
                     </Button>
                 </div>

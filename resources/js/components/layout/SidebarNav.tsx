@@ -40,8 +40,10 @@ export function SidebarNav({ user, collapsed = false, onNavigate }: SidebarNavPr
                         key={item.href}
                         href={item.href}
                         onClick={onNavigate}
+                        aria-current={isActive ? 'page' : undefined}
+                        aria-label={collapsed ? item.title : undefined}
                         className={cn(
-                            'group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
+                            'group flex min-h-[40px] items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             isActive
                                 ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                                 : 'text-sidebar-foreground hover:bg-secondary hover:text-foreground',
@@ -49,6 +51,7 @@ export function SidebarNav({ user, collapsed = false, onNavigate }: SidebarNavPr
                         )}
                     >
                         <Icon
+                            aria-hidden="true"
                             className={cn(
                                 'h-4 w-4 shrink-0 transition-colors',
                                 isActive

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ClipboardList, ExternalLink, FileText, Pill, Plus } from 'lucide-react';
+import { ClipboardList, ExternalLink, FileText, Lock, Pill, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,9 +68,24 @@ export function PatientConsultationsTab({
                                                 {consultation.prescription_count} med.
                                             </Badge>
                                         )}
+                                        {consultation.signed_at && (
+                                            <Badge variant="clinical" className="gap-1">
+                                                <Lock className="h-3 w-3" />
+                                                Firmada
+                                            </Badge>
+                                        )}
                                     </div>
+                                    {consultation.cie10_codes && consultation.cie10_codes.length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                            {consultation.cie10_codes.map((c) => (
+                                                <Badge key={c.code} variant="outline" className="font-mono text-[11px]">
+                                                    {c.code}{c.description ? ` · ${c.description}` : ''}
+                                                </Badge>
+                                            ))}
+                                        </div>
+                                    )}
                                     {consultation.diagnosis && (
-                                        <p className="text-xs font-medium text-slate-700">
+                                        <p className="text-xs font-medium text-foreground">
                                             Diagnóstico: {consultation.diagnosis}
                                         </p>
                                     )}

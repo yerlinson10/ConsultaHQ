@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import {
+    AlertTriangle,
     Download,
     FileCheck2,
     Mail,
     MessageCircle,
     Printer,
+    Save,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -41,6 +43,9 @@ interface DocumentDeliveryPanelProps {
     consultationId: number | null;
     patient: WorkspacePatient;
     doctorClinic: DoctorClinicInfo;
+    hasUnsavedChanges?: boolean;
+    onSaveBeforePdf?: () => void;
+    saving?: boolean;
 }
 
 const PDF_OPTIONS: { value: PdfDocType; label: string }[] = [
@@ -75,6 +80,9 @@ export function DocumentDeliveryPanel({
     consultationId,
     patient,
     doctorClinic,
+    hasUnsavedChanges = false,
+    onSaveBeforePdf,
+    saving = false,
 }: DocumentDeliveryPanelProps) {
     const [docType, setDocType] = useState<PdfDocType>('prescription');
     const [selectedStudies, setSelectedStudies] = useState<string[]>([
@@ -89,6 +97,7 @@ export function DocumentDeliveryPanel({
     const [referredTo, setReferredTo] = useState('');
     const [urgency, setUrgency] = useState<'normal' | 'urgente'>('normal');
     const [referralReason, setReferralReason] = useState('');
+    const [referralError, setReferralError] = useState<string | null>(null);
     const [emailModalOpen, setEmailModalOpen] = useState(false);
 
     const emailForm = useForm({
@@ -175,7 +184,17 @@ export function DocumentDeliveryPanel({
         return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
     }, [docType, patient.full_name, patient.phone, doctorClinic, restDays, startDate, referredTo]);
 
+    const validateBeforeEmit = (): boolean => {
+        if (docType === 'referral' && !referredTo.trim()) {
+            setReferralError('Indica la especialidad o servicio destino antes de emitir la referencia.');
+            return false;
+        }
+        setReferralError(null);
+        return true;
+    };
+
     const openEmailModal = () => {
+        if (!validateBeforeEmit()) return;
         emailForm.setData({
             email: patient.email ?? '',
             message: '',
@@ -217,7 +236,7 @@ export function DocumentDeliveryPanel({
                     Generar y compartir documentos (PDF)
                 </CardTitle>
                 <CardDescription>
-                    Emite PDFs con tu encabezado, firma y sello; descárgalos o envíalos por correo o WhatsApp.
+                    Emite PDFs con tu encabezado, folio, código QR, firma y sello; descárgalos o envíalos por correo o WhatsApp.
                 </CardDescription>
             </CardHeader>
 
@@ -228,11 +247,46 @@ export function DocumentDeliveryPanel({
                     </div>
                 ) : (
                     <>
+                        {hasUnsavedChanges && (
+                            <div
+                                role="status"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+                                style={{
+                                    borderColor: 'var(--status-pending-border)',
+                                    backgroundColor: 'var(--status-pending-bg)',
+                                    color: 'var(--status-pending-fg)',
+                                }}
+                            >
+                                <div className="flex items-center gap-2">
+                                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                                    <span>
+                                        Tienes cambios sin guardar. El PDF reflejará la última versión guardada.
+                                    </span>
+                                </div>
+                                {onSaveBeforePdf && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        loading={saving}
+                                        onClick={onSaveBeforePdf}
+                                        className="h-7 bg-background text-xs"
+                                    >
+                                        <Save className="h-3.5 w-3.5" />
+                                        Guardar ahora
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+
                         <div className="space-y-1.5">
                             <Label htmlFor="pdf_doc_type">Documento a generar</Label>
                             <Select
                                 value={docType}
-                                onValueChange={(value) => setDocType(value as PdfDocType)}
+                                onValueChange={(value) => {
+                                    setDocType(value as PdfDocType);
+                                    setReferralError(null);
+                                }}
                             >
                                 <SelectTrigger id="pdf_doc_type" className="font-medium">
                                     <SelectValue placeholder="Selecciona un documento..." />
@@ -248,15 +302,15 @@ export function DocumentDeliveryPanel({
                         </div>
 
                         {docType === 'lab_order' && (
-                            <div className="space-y-3 rounded-lg border border-border bg-background/60 p-3.5">
-                                <Label className="text-xs font-semibold">
+                            <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3.5">
+                                <p className="text-xs font-semibold text-foreground">
                                     Selecciona analíticas / estudios
-                                </Label>
+                                </p>
                                 <div className="grid gap-1.5 sm:grid-cols-2">
                                     {COMMON_STUDIES.map((study) => (
                                         <label
                                             key={study}
-                                            className="flex items-center gap-2 text-xs text-foreground cursor-pointer"
+                                            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
                                         >
                                             <input
                                                 type="checkbox"
@@ -268,21 +322,33 @@ export function DocumentDeliveryPanel({
                                         </label>
                                     ))}
                                 </div>
-                                <Input
-                                    value={otherStudies}
-                                    onChange={(e) => setOtherStudies(e.target.value)}
-                                    placeholder="Otros estudios adicionales..."
-                                />
-                                <Input
-                                    value={labInstructions}
-                                    onChange={(e) => setLabInstructions(e.target.value)}
-                                    placeholder="Indicaciones (ej. ayuno de 10 horas)"
-                                />
+                                <div className="space-y-1">
+                                    <Label htmlFor="pdf_other_studies" className="text-xs">
+                                        Otros estudios adicionales
+                                    </Label>
+                                    <Input
+                                        id="pdf_other_studies"
+                                        value={otherStudies}
+                                        onChange={(e) => setOtherStudies(e.target.value)}
+                                        placeholder="Separados por coma o nueva línea..."
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="pdf_lab_instructions" className="text-xs">
+                                        Indicaciones para el laboratorio
+                                    </Label>
+                                    <Input
+                                        id="pdf_lab_instructions"
+                                        value={labInstructions}
+                                        onChange={(e) => setLabInstructions(e.target.value)}
+                                        placeholder="Ej. Ayuno de 10 horas"
+                                    />
+                                </div>
                             </div>
                         )}
 
                         {docType === 'medical_certificate' && (
-                            <div className="grid gap-3 rounded-lg border border-border bg-background/60 p-3.5 sm:grid-cols-2">
+                            <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3.5 sm:grid-cols-2">
                                 <div className="space-y-1">
                                     <Label htmlFor="rest_days" className="text-xs">
                                         Días de reposo
@@ -296,6 +362,7 @@ export function DocumentDeliveryPanel({
                                         onChange={(e) =>
                                             setRestDays(Math.max(1, Number(e.target.value) || 1))
                                         }
+                                        className="tabular-nums"
                                     />
                                 </div>
                                 <div className="space-y-1">
@@ -324,17 +391,23 @@ export function DocumentDeliveryPanel({
                         )}
 
                         {docType === 'referral' && (
-                            <div className="grid gap-3 rounded-lg border border-border bg-background/60 p-3.5 sm:grid-cols-3">
+                            <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3.5 sm:grid-cols-3">
                                 <div className="space-y-1 sm:col-span-2">
                                     <Label htmlFor="referred_to" className="text-xs">
-                                        Especialidad / Servicio destino
+                                        Especialidad / Servicio destino *
                                     </Label>
                                     <Input
                                         id="referred_to"
                                         value={referredTo}
-                                        onChange={(e) => setReferredTo(e.target.value)}
+                                        onChange={(e) => {
+                                            setReferredTo(e.target.value);
+                                            if (referralError) setReferralError(null);
+                                        }}
                                         placeholder="Ej. Cardiología — Dr. Pérez"
                                     />
+                                    {referralError && (
+                                        <p className="text-xs text-destructive">{referralError}</p>
+                                    )}
                                 </div>
                                 <div className="space-y-1">
                                     <Label htmlFor="ref_urgency" className="text-xs">
@@ -376,7 +449,13 @@ export function DocumentDeliveryPanel({
                                     href={previewUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    onClick={scheduleTimelineRefresh}
+                                    onClick={(e) => {
+                                        if (!validateBeforeEmit()) {
+                                            e.preventDefault();
+                                            return;
+                                        }
+                                        scheduleTimelineRefresh();
+                                    }}
                                 >
                                     <Printer className="h-4 w-4" />
                                     Imprimir / Ver PDF
@@ -384,7 +463,16 @@ export function DocumentDeliveryPanel({
                             </Button>
 
                             <Button asChild size="sm" variant="outline">
-                                <a href={downloadUrl} onClick={scheduleTimelineRefresh}>
+                                <a
+                                    href={downloadUrl}
+                                    onClick={(e) => {
+                                        if (!validateBeforeEmit()) {
+                                            e.preventDefault();
+                                            return;
+                                        }
+                                        scheduleTimelineRefresh();
+                                    }}
+                                >
                                     <Download className="h-4 w-4" />
                                     Descargar PDF
                                 </a>
@@ -399,7 +487,7 @@ export function DocumentDeliveryPanel({
                                 asChild
                                 size="sm"
                                 variant="outline"
-                                className="border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                                className="border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
                             >
                                 <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                                     <MessageCircle className="h-4 w-4" />
@@ -454,9 +542,9 @@ export function DocumentDeliveryPanel({
                             >
                                 Cancelar
                             </Button>
-                            <Button type="submit" disabled={emailForm.processing}>
+                            <Button type="submit" loading={emailForm.processing}>
                                 <Mail className="h-4 w-4" />
-                                {emailForm.processing ? 'Encolando...' : 'Enviar correo'}
+                                Enviar correo
                             </Button>
                         </DialogFooter>
                     </form>

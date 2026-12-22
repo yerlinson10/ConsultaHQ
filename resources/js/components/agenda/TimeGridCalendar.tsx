@@ -362,6 +362,7 @@ export function TimeGridCalendar({
                         {days.map((dayKey) => {
                             const isToday = dayKey === todayKey;
                             const count = (appointmentsByDay[dayKey] ?? []).length;
+                            const dayConfig = getDaySchedule(schedule, dayKey);
 
                             return (
                                 <div
@@ -433,7 +434,12 @@ export function TimeGridCalendar({
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    onCreateAtSlot(minutesToDateTimeLocal(dayKey, 9 * 60))
+                                                    onCreateAtSlot(
+                                                        minutesToDateTimeLocal(
+                                                            dayKey,
+                                                            dayConfig?.enabled ? timeToMinutes(dayConfig.start) : 9 * 60,
+                                                        ),
+                                                    )
                                                 }
                                                 className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground cursor-pointer"
                                             >

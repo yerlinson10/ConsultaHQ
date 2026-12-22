@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +23,30 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        RateLimiter::for('login', function (Request $request): Limit {
+            $email = Str::transliterate(Str::lower((string) $request->input('email', '')));
+
+            return Limit::perMinute(10)->by("login:{$email}|{$request->ip()}");
+        });
+
+        RateLimiter::for('two-factor', function (Request $request): Limit {
+            $loginId = (string) ($request->session()->get('login.id') ?? $request->ip());
+
+            return Limit::perMinute(6)->by("two-factor:{$loginId}|{$request->ip()}");
+        });
+
+        RateLimiter::for('password-reset', function (Request $request): Limit {
+            return Limit::perMinute(5)->by("password-reset:{$request->ip()}");
+        });
+
+        RateLimiter::for('security-settings', function (Request $request): Limit {
+            $id = (string) ($request->user()?->id ?? $request->ip());
+
+            return Limit::perMinute(10)->by("security-settings:{$id}");
+        });
+
+        RateLimiter::for('calendar-feed', function (Request $request): Limit {
+            return Limit::perMinute(60)->by("calendar-feed:{$request->ip()}");
+        });
     }
 }

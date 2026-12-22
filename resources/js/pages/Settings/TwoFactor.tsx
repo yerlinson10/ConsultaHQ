@@ -5,7 +5,6 @@ import {
     Copy,
     Download,
     Eye,
-    EyeOff,
     KeyRound,
     RefreshCw,
     ShieldAlert,
@@ -25,6 +24,8 @@ interface TwoFactorState {
     confirmed_at: string | null;
     qr_code_svg: string | null;
     manual_secret: string | null;
+    recovery_codes_count?: number;
+    recovery_codes_revealed?: boolean;
     recovery_codes: string[];
 }
 
@@ -35,13 +36,20 @@ interface TwoFactorProps {
 export default function TwoFactor({ twoFactor }: TwoFactorProps) {
     const [copiedSecret, setCopiedSecret] = useState(false);
     const [copiedCodes, setCopiedCodes] = useState(false);
-    const [showRecoveryCodes, setShowRecoveryCodes] = useState(false);
-    const [activeAction, setActiveAction] = useState<'none' | 'enable' | 'disable' | 'regenerate'>('none');
+    const [clipboardError, setClipboardError] = useState<string | null>(null);
+    const [activeAction, setActiveAction] = useState<
+        'none' | 'enable' | 'disable' | 'regenerate' | 'reveal'
+    >('none');
 
     const enableForm = useForm({ current_password: '' });
     const confirmForm = useForm({ code: '' });
+    const revealForm = useForm({ current_password: '' });
     const regenerateForm = useForm({ current_password: '' });
     const disableForm = useForm({ current_password: '' });
+
+    const codesCount = twoFactor.recovery_codes_count ?? twoFactor.recovery_codes.length;
+    const codesVisible =
+        Boolean(twoFactor.recovery_codes_revealed) && twoFactor.recovery_codes.length > 0;
 
     const handleEnable = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -60,7 +68,17 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
             preserveScroll: true,
             onSuccess: () => {
                 confirmForm.reset();
-                setShowRecoveryCodes(true);
+            },
+        });
+    };
+
+    const handleReveal = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        revealForm.post('/settings/two-factor/reveal-recovery-codes', {
+            preserveScroll: true,
+            onSuccess: () => {
+                revealForm.reset();
+                setActiveAction('none');
             },
         });
     };
@@ -72,7 +90,6 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
             onSuccess: () => {
                 regenerateForm.reset();
                 setActiveAction('none');
-                setShowRecoveryCodes(true);
             },
         });
     };
@@ -84,17 +101,19 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
             onSuccess: () => {
                 disableForm.reset();
                 setActiveAction('none');
-                setShowRecoveryCodes(false);
             },
         });
     };
 
     const copyText = async (text: string, onDone: () => void) => {
+        setClipboardError(null);
         try {
             await navigator.clipboard.writeText(text);
             onDone();
         } catch {
-            // Clipboard API may be unavailable in non-secure contexts
+            setClipboardError(
+                'No se pudo copiar automáticamente al portapapeles. Selecciona el texto y cópialo manualmente.',
+            );
         }
     };
 
@@ -142,6 +161,20 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-6">
+                        {clipboardError && (
+                            <p
+                                role="status"
+                                className="rounded-lg border px-3 py-2 text-xs"
+                                style={{
+                                    borderColor: 'var(--status-pending-border)',
+                                    backgroundColor: 'var(--status-pending-bg)',
+                                    color: 'var(--status-pending-fg)',
+                                }}
+                            >
+                                {clipboardError}
+                            </p>
+                        )}
+
                         {/* State 1: Disabled */}
                         {!twoFactor.enabled && !twoFactor.pending_confirmation && (
                             <div className="space-y-4">
@@ -169,9 +202,14 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                 autoComplete="current-password"
                                                 required
                                                 value={enableForm.data.current_password}
-                                                aria-invalid={Boolean(enableForm.errors.current_password)}
+                                                aria-invalid={Boolean(
+                                                    enableForm.errors.current_password,
+                                                )}
                                                 onChange={(e) =>
-                                                    enableForm.setData('current_password', e.target.value)
+                                                    enableForm.setData(
+                                                        'current_password',
+                                                        e.target.value,
+                                                    )
                                                 }
                                             />
                                             {enableForm.errors.current_password && (
@@ -181,8 +219,8 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                             )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                            <Button type="submit" disabled={enableForm.processing}>
-                                                {enableForm.processing ? 'Generando...' : 'Continuar'}
+                                            <Button type="submit" loading={enableForm.processing}>
+                                                Continuar
                                             </Button>
                                             <Button
                                                 type="button"
@@ -203,7 +241,7 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                         {/* State 2: Pending QR confirmation */}
                         {twoFactor.pending_confirmation && (
                             <div className="space-y-6">
-                                <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-4">
+                                <div className="space-y-4 rounded-lg border border-border bg-muted/40 p-4">
                                     <p className="text-sm font-medium text-foreground">
                                         1. Escanea este código QR con tu app autenticadora
                                     </p>
@@ -211,6 +249,8 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                     <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
                                         {twoFactor.qr_code_svg && (
                                             <div
+                                                role="img"
+                                                aria-label="Código QR para configurar la app autenticadora"
                                                 className="inline-flex h-48 w-48 shrink-0 items-center justify-center rounded-xl border border-border bg-white p-3 shadow-xs"
                                                 dangerouslySetInnerHTML={{
                                                     __html: twoFactor.qr_code_svg,
@@ -232,10 +272,16 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                         variant="outline"
                                                         size="sm"
                                                         onClick={() =>
-                                                            copyText(twoFactor.manual_secret!, () => {
-                                                                setCopiedSecret(true);
-                                                                setTimeout(() => setCopiedSecret(false), 2000);
-                                                            })
+                                                            void copyText(
+                                                                twoFactor.manual_secret!,
+                                                                () => {
+                                                                    setCopiedSecret(true);
+                                                                    setTimeout(
+                                                                        () => setCopiedSecret(false),
+                                                                        2000,
+                                                                    );
+                                                                },
+                                                            )
                                                         }
                                                     >
                                                         {copiedSecret ? (
@@ -277,7 +323,7 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                     e.target.value.replace(/\D/g, '').slice(0, 6),
                                                 )
                                             }
-                                            className="max-w-xs font-mono text-base tracking-[0.35em]"
+                                            className="max-w-xs font-mono text-base tracking-[0.35em] tabular-nums"
                                         />
                                         {confirmForm.errors.code && (
                                             <p className="text-xs text-destructive">
@@ -287,11 +333,9 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                     </div>
 
                                     <div className="flex flex-wrap gap-2">
-                                        <Button type="submit" disabled={confirmForm.processing}>
+                                        <Button type="submit" loading={confirmForm.processing}>
                                             <ShieldCheck className="h-4 w-4" />
-                                            {confirmForm.processing
-                                                ? 'Verificando...'
-                                                : 'Confirmar y activar'}
+                                            Confirmar y activar
                                         </Button>
                                         <Button
                                             type="button"
@@ -317,7 +361,10 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                             required
                                             value={disableForm.data.current_password}
                                             onChange={(e) =>
-                                                disableForm.setData('current_password', e.target.value)
+                                                disableForm.setData(
+                                                    'current_password',
+                                                    e.target.value,
+                                                )
                                             }
                                         />
                                         {disableForm.errors.current_password && (
@@ -330,7 +377,7 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                 type="submit"
                                                 variant="destructive"
                                                 size="sm"
-                                                disabled={disableForm.processing}
+                                                loading={disableForm.processing}
                                             >
                                                 Descartar configuración
                                             </Button>
@@ -351,16 +398,25 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                         {/* State 3: Enabled */}
                         {twoFactor.enabled && (
                             <div className="space-y-6">
-                                <div className="flex items-start gap-3 rounded-lg border border-teal-200 bg-teal-50/70 p-4 text-sm text-teal-900 dark:border-teal-800/80 dark:bg-teal-950/50 dark:text-teal-200">
+                                <div
+                                    className="flex items-start gap-3 rounded-lg border p-4 text-sm"
+                                    style={{
+                                        borderColor: 'var(--status-paid-border)',
+                                        backgroundColor: 'var(--status-paid-bg)',
+                                        color: 'var(--status-paid-fg)',
+                                    }}
+                                >
                                     <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
                                     <div>
                                         <p className="font-medium">
                                             Tu cuenta está protegida con verificación en dos pasos.
                                         </p>
                                         {twoFactor.confirmed_at && (
-                                            <p className="mt-0.5 text-xs opacity-80">
+                                            <p className="mt-0.5 text-xs tabular-nums opacity-85">
                                                 Activada el{' '}
-                                                {new Date(twoFactor.confirmed_at).toLocaleString('es-ES')}
+                                                {new Date(twoFactor.confirmed_at).toLocaleString(
+                                                    'es-DO',
+                                                )}
                                             </p>
                                         )}
                                     </div>
@@ -372,39 +428,81 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                         <div className="space-y-0.5">
                                             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                                 <KeyRound className="h-4 w-4 text-primary" />
-                                                Códigos de recuperación ({twoFactor.recovery_codes.length})
+                                                Códigos de recuperación ({codesCount})
                                             </h3>
                                             <p className="text-xs text-muted-foreground">
-                                                Úsalos si pierdes acceso a tu teléfono. Cada código funciona una sola vez.
+                                                Úsalos si pierdes acceso a tu teléfono. Por seguridad, requieren confirmar tu contraseña para visualizarlos.
                                             </p>
                                         </div>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setShowRecoveryCodes((prev) => !prev)}
-                                        >
-                                            {showRecoveryCodes ? (
-                                                <>
-                                                    <EyeOff className="h-3.5 w-3.5" />
-                                                    Ocultar códigos
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <Eye className="h-3.5 w-3.5" />
-                                                    Ver códigos
-                                                </>
-                                            )}
-                                        </Button>
+                                        {!codesVisible && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => setActiveAction('reveal')}
+                                            >
+                                                <Eye className="h-3.5 w-3.5" />
+                                                Revelar códigos
+                                            </Button>
+                                        )}
                                     </div>
 
-                                    {showRecoveryCodes && (
+                                    {activeAction === 'reveal' && !codesVisible && (
+                                        <form
+                                            onSubmit={handleReveal}
+                                            className="space-y-3 rounded-lg border border-border bg-muted/40 p-3.5"
+                                        >
+                                            <Label htmlFor="reveal_password">
+                                                Confirma tu contraseña actual para desbloquear los códigos por 5 minutos
+                                            </Label>
+                                            <Input
+                                                id="reveal_password"
+                                                type="password"
+                                                autoComplete="current-password"
+                                                required
+                                                value={revealForm.data.current_password}
+                                                onChange={(e) =>
+                                                    revealForm.setData(
+                                                        'current_password',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                            {revealForm.errors.current_password && (
+                                                <p className="text-xs text-destructive">
+                                                    {revealForm.errors.current_password}
+                                                </p>
+                                            )}
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="submit"
+                                                    size="sm"
+                                                    loading={revealForm.processing}
+                                                >
+                                                    Mostrar códigos
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => {
+                                                        setActiveAction('none');
+                                                        revealForm.reset();
+                                                    }}
+                                                >
+                                                    Cancelar
+                                                </Button>
+                                            </div>
+                                        </form>
+                                    )}
+
+                                    {codesVisible && (
                                         <div className="space-y-3 pt-2">
                                             <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/50 p-3 font-mono text-xs sm:grid-cols-4">
                                                 {twoFactor.recovery_codes.map((code) => (
                                                     <span
                                                         key={code}
-                                                        className="rounded bg-card px-2 py-1.5 text-center text-foreground border border-border/60"
+                                                        className="rounded border border-border/60 bg-card px-2 py-1.5 text-center text-foreground"
                                                     >
                                                         {code}
                                                     </span>
@@ -416,11 +514,14 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                     variant="outline"
                                                     size="sm"
                                                     onClick={() =>
-                                                        copyText(
+                                                        void copyText(
                                                             twoFactor.recovery_codes.join('\n'),
                                                             () => {
                                                                 setCopiedCodes(true);
-                                                                setTimeout(() => setCopiedCodes(false), 2000);
+                                                                setTimeout(
+                                                                    () => setCopiedCodes(false),
+                                                                    2000,
+                                                                );
                                                             },
                                                         )
                                                     }
@@ -474,7 +575,10 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                             required
                                             value={regenerateForm.data.current_password}
                                             onChange={(e) =>
-                                                regenerateForm.setData('current_password', e.target.value)
+                                                regenerateForm.setData(
+                                                    'current_password',
+                                                    e.target.value,
+                                                )
                                             }
                                         />
                                         {regenerateForm.errors.current_password && (
@@ -486,7 +590,7 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                             <Button
                                                 type="submit"
                                                 size="sm"
-                                                disabled={regenerateForm.processing}
+                                                loading={regenerateForm.processing}
                                             >
                                                 Regenerar ahora
                                             </Button>
@@ -552,11 +656,9 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                                                     type="submit"
                                                     variant="destructive"
                                                     size="sm"
-                                                    disabled={disableForm.processing}
+                                                    loading={disableForm.processing}
                                                 >
-                                                    {disableForm.processing
-                                                        ? 'Desactivando...'
-                                                        : 'Confirmar desactivación'}
+                                                    Confirmar desactivación
                                                 </Button>
                                                 <Button
                                                     type="button"

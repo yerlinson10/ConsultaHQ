@@ -15,15 +15,17 @@ class UpdatePatientRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->has('allergies') && is_array($this->input('allergies'))) {
-            $cleaned = array_values(array_unique(array_filter(
-                array_map(fn ($item) => is_string($item) ? trim($item) : '', $this->input('allergies')),
-                fn (string $item) => $item !== '',
-            )));
+        foreach (['allergies', 'chronic_conditions', 'habitual_medications'] as $listField) {
+            if ($this->has($listField) && is_array($this->input($listField))) {
+                $cleaned = array_values(array_unique(array_filter(
+                    array_map(fn ($item) => is_string($item) ? trim($item) : '', $this->input($listField)),
+                    fn (string $item) => $item !== '',
+                )));
 
-            $this->merge([
-                'allergies' => $cleaned === [] ? null : $cleaned,
-            ]);
+                $this->merge([
+                    $listField => $cleaned === [] ? null : $cleaned,
+                ]);
+            }
         }
 
         if ($this->has('document_id') && is_string($this->input('document_id'))) {
@@ -51,15 +53,22 @@ class UpdatePatientRequest extends FormRequest
                 Rule::unique('patients', 'document_id')->ignore($patient?->id),
             ],
             'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'sex' => ['nullable', 'string', 'in:M,F,O'],
+            'blood_type' => ['nullable', 'string', 'in:A+,A-,B+,B-,AB+,AB-,O+,O-'],
             'phone' => ['required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:500'],
             'insurance_provider' => ['nullable', 'string', 'max:120'],
+            'insurer_id' => ['nullable', 'integer', 'exists:insurers,id'],
             'insurance_number' => ['nullable', 'string', 'max:80'],
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:30'],
             'allergies' => ['nullable', 'array'],
             'allergies.*' => ['string', 'max:100'],
+            'chronic_conditions' => ['nullable', 'array'],
+            'chronic_conditions.*' => ['string', 'max:150'],
+            'habitual_medications' => ['nullable', 'array'],
+            'habitual_medications.*' => ['string', 'max:150'],
             'background_notes' => ['nullable', 'string', 'max:5000'],
         ];
     }

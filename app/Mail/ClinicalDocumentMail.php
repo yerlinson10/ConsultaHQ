@@ -21,6 +21,8 @@ class ClinicalDocumentMail extends Mailable
         public readonly string $doctorName,
         public readonly string $clinicName,
         public readonly ?string $customMessage = null,
+        public readonly ?string $clinicPhone = null,
+        public readonly ?string $clinicAddress = null,
     ) {}
 
     public function envelope(): Envelope
@@ -34,6 +36,7 @@ class ClinicalDocumentMail extends Mailable
     {
         return new Content(
             view: 'emails.clinical-document',
+            text: 'emails.clinical-document-text',
         );
     }
 

@@ -13,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
     Dialog,
     DialogContent,
@@ -67,6 +68,8 @@ export function PatientDocumentsTab({
     const [uploadOpen, setUploadOpen] = useState(false);
     const [previewDoc, setPreviewDoc] = useState<PatientDocumentItem | null>(null);
     const [categoryFilter, setCategoryFilter] = useState<'all' | DocumentCategoryValue>('all');
+    const [docToDelete, setDocToDelete] = useState<PatientDocumentItem | null>(null);
+    const [deleting, setDeleting] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm<{
@@ -112,11 +115,18 @@ export function PatientDocumentsTab({
     };
 
     const handleDelete = (doc: PatientDocumentItem) => {
-        if (!window.confirm(`¿Eliminar el documento "${doc.title}"? Esta acción no se puede deshacer.`)) {
-            return;
-        }
-        router.delete(`/patients/${patientId}/documents/${doc.id}`, {
+        setDocToDelete(doc);
+    };
+
+    const confirmDelete = () => {
+        if (!docToDelete) return;
+        setDeleting(true);
+        router.delete(`/patients/${patientId}/documents/${docToDelete.id}`, {
             preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setDocToDelete(null);
+            },
         });
     };
 
@@ -350,7 +360,7 @@ export function PatientDocumentsTab({
                         </div>
 
                         {canMarkSensitive && (
-                            <label className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm cursor-pointer">
+                            <label className="flex items-start gap-2.5 rounded-lg border border-status-pending-border bg-status-pending-bg p-3 text-sm cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={data.is_clinical_sensitive}
@@ -402,7 +412,7 @@ export function PatientDocumentsTab({
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <div className="overflow-hidden rounded-lg border border-border bg-slate-100">
+                            <div className="overflow-hidden rounded-lg border border-border bg-muted/50">
                                 {isImageMime(previewDoc.mime_type) ? (
                                     <img
                                         src={previewDoc.preview_url}
@@ -437,6 +447,18 @@ export function PatientDocumentsTab({
                     )}
                 </DialogContent>
             </Dialog>
+
+            <ConfirmDialog
+                open={docToDelete !== null}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) setDocToDelete(null);
+                }}
+                title="Eliminar documento"
+                description={`¿Eliminar permanentemente "${docToDelete?.title ?? ''}"? Esta acción no se puede deshacer.`}
+                confirmLabel="Eliminar documento"
+                loading={deleting}
+                onConfirm={confirmDelete}
+            />
         </div>
     );
 }

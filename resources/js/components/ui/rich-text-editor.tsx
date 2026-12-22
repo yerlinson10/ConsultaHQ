@@ -26,6 +26,8 @@ interface RichTextEditorProps {
     className?: string;
     editorClassName?: string;
     disabled?: boolean;
+    ariaLabel?: string;
+    invalid?: boolean;
 }
 
 interface ToolbarButtonProps {
@@ -45,12 +47,11 @@ function ToolbarButton({ active, disabled, title, onClick, children }: ToolbarBu
             aria-pressed={active}
             disabled={disabled}
             onMouseDown={(event) => {
-                // Keep editor focus and text selection intact on click.
                 event.preventDefault();
             }}
             onClick={onClick}
             className={cn(
-                'inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
+                'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 cursor-pointer',
                 active && 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground',
             )}
         >
@@ -71,13 +72,20 @@ export function RichTextEditor({
     className,
     editorClassName,
     disabled = false,
+    ariaLabel,
+    invalid = false,
 }: RichTextEditorProps) {
     const editor = useEditor({
+        // Required in @tiptap/react v3 so toolbar active states and undo/redo stay synced on selection/transaction changes.
+        shouldRerenderOnTransaction: true,
         extensions: [
             StarterKit.configure({
                 heading: {
                     levels: [3],
                 },
+                code: false,
+                codeBlock: false,
+                link: false,
             }),
             Placeholder.configure({
                 placeholder,
@@ -88,6 +96,10 @@ export function RichTextEditor({
         editorProps: {
             attributes: {
                 ...(id ? { id } : {}),
+                role: 'textbox',
+                'aria-multiline': 'true',
+                ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+                ...(invalid ? { 'aria-invalid': 'true' } : {}),
                 class: cn(
                     'rich-text-content min-h-[110px] w-full px-3 py-2.5 text-sm text-foreground outline-none',
                     editorClassName,
@@ -129,7 +141,8 @@ export function RichTextEditor({
     return (
         <div
             className={cn(
-                'overflow-hidden rounded-md border border-input bg-card shadow-xs transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20',
+                'overflow-hidden rounded-md border border-input bg-card shadow-xs transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
+                invalid && 'border-destructive focus-within:border-destructive focus-within:ring-destructive/25',
                 disabled && 'opacity-60',
                 className,
             )}

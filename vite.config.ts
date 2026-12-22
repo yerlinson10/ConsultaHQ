@@ -18,6 +18,30 @@ export default defineConfig({
             '@': path.resolve(__dirname, 'resources/js'),
         },
     },
+    build: {
+        rollupOptions: {
+            output: {
+                manualChunks(id) {
+                    if (!id.includes('node_modules')) {
+                        return undefined;
+                    }
+                    if (id.includes('@tiptap') || id.includes('prosemirror')) {
+                        return 'editor-vendor';
+                    }
+                    if (id.includes('@radix-ui')) {
+                        return 'radix-vendor';
+                    }
+                    if (id.includes('lucide-react')) {
+                        return 'icons-vendor';
+                    }
+                    if (id.includes('react-dom') || id.includes('/react/') || id.includes('@inertiajs')) {
+                        return 'framework-vendor';
+                    }
+                    return undefined;
+                },
+            },
+        },
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

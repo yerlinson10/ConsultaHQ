@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\Currency;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
@@ -51,6 +52,12 @@ class StoreAppointmentRequest extends FormRequest
             'duration_minutes' => ['required', 'integer', 'min:5', 'max:240'],
             'status' => ['sometimes', Rule::enum(AppointmentStatus::class)],
             'reason' => ['nullable', 'string', 'max:255'],
+            'medical_service_id' => ['nullable', 'integer', 'exists:medical_services,id'],
+            'fee_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'discount_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'insurance_coverage_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'insurer_id' => ['nullable', 'integer', 'exists:insurers,id'],
+            'currency' => ['nullable', Rule::enum(Currency::class)],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

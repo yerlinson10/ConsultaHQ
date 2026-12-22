@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
-import { toEditorHtml } from '@/lib/richText';
+import { sanitizeHtml, toEditorHtml } from '@/lib/richText';
 import type { PatientConsultationSummary } from '@/types';
 
 interface PatientGeneralReportTabProps {
@@ -117,6 +117,16 @@ export function PatientGeneralReportTab({
     });
 
     const isDirty = toEditorHtml(data.general_report) !== toEditorHtml(baseReport);
+
+    useEffect(() => {
+        if (!isDirty) return;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [isDirty]);
     const hasVersionMismatch = initialVersion !== data.general_report_version;
     const hasConflict = Boolean(errors.general_report_conflict) || (hasVersionMismatch && isDirty);
 
@@ -322,18 +332,18 @@ export function PatientGeneralReportTab({
 
             <CardContent className="space-y-4">
                 {syncWarning && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <div className="rounded-lg border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-fg">
                         {syncWarning}
                     </div>
                 )}
 
                 {hasConflict && (
-                    <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/90 p-4 text-sm text-amber-950">
+                    <div className="space-y-3 rounded-lg border border-status-pending-border bg-status-pending-bg p-4 text-sm text-foreground">
                         <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-status-pending-fg" />
                             <div className="space-y-1">
-                                <p className="font-semibold">Conflicto de edición simultánea</p>
-                                <p className="text-amber-900">
+                                <p className="font-semibold text-foreground">Conflicto de edición simultánea</p>
+                                <p className="text-status-pending-fg">
                                     {errors.general_report_conflict ??
                                         `El informe fue modificado${updatedByName ? ` por ${updatedByName}` : ''} mientras editabas. Tus cambios locales no se han perdido.`}
                                 </p>
@@ -341,17 +351,17 @@ export function PatientGeneralReportTab({
                         </div>
 
                         <div className="space-y-1">
-                            <p className="text-xs font-medium text-amber-900">
+                            <p className="text-xs font-medium text-status-pending-fg">
                                 Versión más reciente guardada en el servidor (v{initialVersion}
                                 {formattedUpdatedAt ? ` · ${formattedUpdatedAt}` : ''}):
                             </p>
                             {serverReport ? (
                                 <div
-                                    className="rich-text-content max-h-56 overflow-auto rounded-md border border-amber-200 bg-white/95 p-3 text-xs leading-relaxed text-slate-800"
-                                    dangerouslySetInnerHTML={{ __html: serverReport }}
+                                    className="rich-text-content max-h-56 overflow-auto rounded-md border border-border bg-card p-3 text-xs leading-relaxed text-foreground"
+                                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(serverReport) }}
                                 />
                             ) : (
-                                <p className="rounded-md border border-amber-200 bg-white/95 p-3 text-xs text-muted-foreground">
+                                <p className="rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
                                     (Informe vacío)
                                 </p>
                             )}

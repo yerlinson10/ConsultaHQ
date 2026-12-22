@@ -1,8 +1,12 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench · theme: Clinical Teal · enrichment: none · nav: N3-side-rail · footer: none
+ * pre-emit critique: P5 H5 E5 S5 R5 V4
+ */
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+    --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
     --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
     --color-background: var(--background);
@@ -30,6 +34,19 @@
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
     --color-sidebar-border: var(--sidebar-border);
 
+    --color-status-paid-bg: var(--status-paid-bg);
+    --color-status-paid-fg: var(--status-paid-fg);
+    --color-status-paid-border: var(--status-paid-border);
+    --color-status-pending-bg: var(--status-pending-bg);
+    --color-status-pending-fg: var(--status-pending-fg);
+    --color-status-pending-border: var(--status-pending-border);
+    --color-status-partial-bg: var(--status-partial-bg);
+    --color-status-partial-fg: var(--status-partial-fg);
+    --color-status-partial-border: var(--status-partial-border);
+    --color-status-void-bg: var(--status-void-bg);
+    --color-status-void-fg: var(--status-void-fg);
+    --color-status-void-border: var(--status-void-border);
+
     --radius-sm: calc(var(--radius) - 4px);
     --radius-md: calc(var(--radius) - 2px);
     --radius-lg: var(--radius);
@@ -38,6 +55,12 @@
 
 :root {
     --radius: 0.5rem;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --dur-short: 140ms;
+    --dur-base: 200ms;
+
     --background: #f8fafc;
     --foreground: #0f172a;
     --card: #ffffff;
@@ -49,7 +72,7 @@
     --secondary: #f1f5f9;
     --secondary-foreground: #0f172a;
     --muted: #f1f5f9;
-    --muted-foreground: #64748b;
+    --muted-foreground: #475569;
     --accent: #f0fdfa;
     --accent-foreground: #115e59;
     --destructive: #dc2626;
@@ -62,6 +85,22 @@
     --sidebar-accent: #f0fdfa;
     --sidebar-accent-foreground: #0f766e;
     --sidebar-border: #e2e8f0;
+
+    --status-paid-bg: #ecfdf5;
+    --status-paid-fg: #047857;
+    --status-paid-border: #a7f3d0;
+    --status-pending-bg: #fffbeb;
+    --status-pending-fg: #b45309;
+    --status-pending-border: #fde68a;
+    --status-partial-bg: #eff6ff;
+    --status-partial-fg: #1d4ed8;
+    --status-partial-border: #bfdbfe;
+    --status-void-bg: #fef2f2;
+    --status-void-fg: #b91c1c;
+    --status-void-border: #fecaca;
+    --calendar-closed-base: #e2e8f0;
+    --calendar-closed-stripe: rgba(148, 163, 184, 0.28);
+    --calendar-closed-gap: rgba(241, 245, 249, 0.65);
 }
 
 .dark {
@@ -84,12 +123,28 @@
     --destructive-foreground: #ffffff;
     --border: #1e293b;
     --input: #334155;
-    --ring: #14b8a6;
+    --ring: #2dd4bf;
     --sidebar: #0f172a;
     --sidebar-foreground: #cbd5e1;
     --sidebar-accent: #134e4a;
     --sidebar-accent-foreground: #5eead4;
     --sidebar-border: #1e293b;
+
+    --status-paid-bg: rgba(16, 185, 129, 0.14);
+    --status-paid-fg: #6ee7b7;
+    --status-paid-border: rgba(16, 185, 129, 0.34);
+    --status-pending-bg: rgba(245, 158, 11, 0.14);
+    --status-pending-fg: #fcd34d;
+    --status-pending-border: rgba(245, 158, 11, 0.34);
+    --status-partial-bg: rgba(59, 130, 246, 0.14);
+    --status-partial-fg: #93c5fd;
+    --status-partial-border: rgba(59, 130, 246, 0.34);
+    --status-void-bg: rgba(239, 68, 68, 0.14);
+    --status-void-fg: #fca5a5;
+    --status-void-border: rgba(239, 68, 68, 0.34);
+    --calendar-closed-base: #0f172a;
+    --calendar-closed-stripe: rgba(51, 65, 85, 0.45);
+    --calendar-closed-gap: rgba(15, 23, 42, 0.6);
 }
 
 @layer base {
@@ -105,7 +160,20 @@
     body {
         background-color: var(--background);
         color: var(--foreground);
+        font-family: var(--font-sans);
     }
+
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-display);
+        font-style: normal;
+        letter-spacing: -0.015em;
+    }
+}
+
+.rich-text-content {
+    color: var(--foreground);
 }
 
 .rich-text-content p {
@@ -125,6 +193,30 @@
 
 .rich-text-content h3:first-child {
     margin-top: 0;
+}
+
+.rich-text-content strong,
+.rich-text-content b {
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+.rich-text-content u {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.rich-text-content s {
+    text-decoration: line-through;
+    color: var(--muted-foreground);
+}
+
+.rich-text-content code {
+    font-size: 0.85em;
+    background-color: var(--secondary);
+    color: var(--foreground);
+    padding: 0.1rem 0.3rem;
+    border-radius: 0.25rem;
 }
 
 .rich-text-content ul {
@@ -176,24 +268,13 @@
 }
 
 .calendar-closed-hatch {
-    background-color: #e2e8f0;
+    background-color: var(--calendar-closed-base);
     background-image: repeating-linear-gradient(
         -45deg,
-        rgba(148, 163, 184, 0.28),
-        rgba(148, 163, 184, 0.28) 6px,
-        rgba(241, 245, 249, 0.65) 6px,
-        rgba(241, 245, 249, 0.65) 12px
-    );
-}
-
-.dark .calendar-closed-hatch {
-    background-color: #0f172a;
-    background-image: repeating-linear-gradient(
-        -45deg,
-        rgba(51, 65, 85, 0.45),
-        rgba(51, 65, 85, 0.45) 6px,
-        rgba(15, 23, 42, 0.6) 6px,
-        rgba(15, 23, 42, 0.6) 12px
+        var(--calendar-closed-stripe),
+        var(--calendar-closed-stripe) 6px,
+        var(--calendar-closed-gap) 6px,
+        var(--calendar-closed-gap) 12px
     );
 }
 
@@ -209,5 +290,16 @@
 }
 
 .animate-toast-in {
-    animation: toast-in 0.2s ease-out both;
+    animation: toast-in var(--dur-base) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

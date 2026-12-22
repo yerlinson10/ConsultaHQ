@@ -8,6 +8,7 @@ use App\Services\TwoFactorAuthenticationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,7 +21,9 @@ class TwoFactorChallengeController extends Controller
 
     public function create(Request $request): Response|RedirectResponse
     {
-        if (! $request->session()->has('login.id')) {
+        if (! $this->hasValidPendingChallenge($request)) {
+            $request->session()->forget(['login.id', 'login.remember', 'login.expires_at']);
+
             return redirect()->route('login');
         }
 
@@ -29,14 +32,26 @@ class TwoFactorChallengeController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (! $this->hasValidPendingChallenge($request)) {
+            $request->session()->forget(['login.id', 'login.remember', 'login.expires_at']);
+
+            return redirect()->route('login')->with('error', 'La sesión de verificación expiró. Inicia sesión nuevamente.');
+        }
+
         $userId = $request->session()->get('login.id');
-        if (! $userId) {
-            return redirect()->route('login');
+        $throttleKey = "two-factor-challenge:{$userId}";
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'code' => "Demasiados intentos fallidos. Espera {$seconds} segundos para volver a intentar.",
+            ]);
         }
 
         $user = User::query()->find($userId);
         if (! $user || ! $user->is_active || ! $user->hasEnabledTwoFactorAuthentication()) {
-            $request->session()->forget(['login.id', 'login.remember']);
+            $request->session()->forget(['login.id', 'login.remember', 'login.expires_at']);
 
             return redirect()->route('login');
         }
@@ -44,17 +59,18 @@ class TwoFactorChallengeController extends Controller
         $code = trim((string) $request->input('code', ''));
         $recoveryCode = trim((string) $request->input('recovery_code', ''));
 
-        $valid = false;
         if ($recoveryCode !== '') {
-            $valid = $this->twoFactor->consumeRecoveryCode($user, $recoveryCode);
-            if (! $valid) {
+            if (! $this->twoFactor->consumeRecoveryCode($user, $recoveryCode)) {
+                RateLimiter::hit($throttleKey, 60);
+
                 throw ValidationException::withMessages([
                     'recovery_code' => 'El código de recuperación no es válido.',
                 ]);
             }
         } elseif ($code !== '') {
-            $valid = $this->twoFactor->verify((string) $user->two_factor_secret, $code);
-            if (! $valid) {
+            if (! $this->twoFactor->verifyForLogin($user, $code)) {
+                RateLimiter::hit($throttleKey, 60);
+
                 throw ValidationException::withMessages([
                     'code' => 'El código de autenticación no es válido o ha expirado.',
                 ]);
@@ -65,12 +81,28 @@ class TwoFactorChallengeController extends Controller
             ]);
         }
 
+        RateLimiter::clear($throttleKey);
+
         $remember = (bool) $request->session()->pull('login.remember', false);
-        $request->session()->forget('login.id');
+        $request->session()->forget(['login.id', 'login.expires_at']);
 
         Auth::login($user, $remember);
         $request->session()->regenerate();
 
         return redirect()->intended('/dashboard');
+    }
+
+    private function hasValidPendingChallenge(Request $request): bool
+    {
+        if (! $request->session()->has('login.id')) {
+            return false;
+        }
+
+        $expiresAt = $request->session()->get('login.expires_at');
+        if ($expiresAt !== null && now()->timestamp > (int) $expiresAt) {
+            return false;
+        }
+
+        return true;
     }
 }

@@ -1,3 +1,4 @@
+import { useRef, type KeyboardEvent } from 'react';
 import { Head } from '@inertiajs/react';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -97,6 +98,21 @@ function ThemePreview({ mode }: { mode: AppearanceMode }) {
 
 export default function Appearance({ appearance: serverAppearance }: AppearanceProps) {
     const { appearance, updateAppearance } = useAppearance(serverAppearance);
+    const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+    const handleRadioKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            const nextIdx = (idx + 1) % THEME_OPTIONS.length;
+            updateAppearance(THEME_OPTIONS[nextIdx].value);
+            optionRefs.current[nextIdx]?.focus();
+        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const prevIdx = (idx - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length;
+            updateAppearance(THEME_OPTIONS[prevIdx].value);
+            optionRefs.current[prevIdx]?.focus();
+        }
+    };
 
     return (
         <SettingsLayout>
@@ -115,16 +131,21 @@ export default function Appearance({ appearance: serverAppearance }: AppearanceP
                         aria-label="Seleccionar tema de la interfaz"
                         className="grid gap-4 sm:grid-cols-3"
                     >
-                        {THEME_OPTIONS.map((option) => {
+                        {THEME_OPTIONS.map((option, idx) => {
                             const Icon = option.icon;
                             const isSelected = appearance === option.value;
 
                             return (
                                 <button
                                     key={option.value}
+                                    ref={(el) => {
+                                        optionRefs.current[idx] = el;
+                                    }}
                                     type="button"
                                     role="radio"
                                     aria-checked={isSelected}
+                                    tabIndex={isSelected ? 0 : -1}
+                                    onKeyDown={(e) => handleRadioKeyDown(e, idx)}
                                     onClick={() => updateAppearance(option.value)}
                                     className={cn(
                                         'group flex flex-col gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

@@ -9,6 +9,8 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\Fill;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -56,6 +58,24 @@ class TwoFactorAuthenticationService
     }
 
     /**
+     * Verifies a login challenge TOTP code and prevents replay within its 90-second acceptance window.
+     */
+    public function verifyForLogin(User $user, string $code): bool
+    {
+        $normalized = preg_replace('/\s+/', '', $code) ?? '';
+        if (! $this->verify((string) $user->two_factor_secret, $normalized)) {
+            return false;
+        }
+
+        $replayKey = "totp-replay:{$user->id}:{$normalized}";
+        if (! Cache::add($replayKey, true, 90)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * @return list<string>
      */
     public function generateRecoveryCodes(int $count = 8): array
@@ -75,22 +95,31 @@ class TwoFactorAuthenticationService
             return false;
         }
 
-        $codes = $user->two_factor_recovery_codes ?? [];
-        if (! is_array($codes) || $codes === []) {
-            return false;
-        }
-
-        foreach ($codes as $index => $storedCode) {
-            if (is_string($storedCode) && hash_equals(strtoupper($storedCode), $normalized)) {
-                unset($codes[$index]);
-                $user->forceFill([
-                    'two_factor_recovery_codes' => array_values($codes),
-                ])->save();
-
-                return true;
+        return DB::transaction(function () use ($user, $normalized): bool {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return false;
             }
-        }
 
-        return false;
+            $codes = $locked->two_factor_recovery_codes ?? [];
+            if (! is_array($codes) || $codes === []) {
+                return false;
+            }
+
+            foreach ($codes as $index => $storedCode) {
+                if (is_string($storedCode) && hash_equals(strtoupper($storedCode), $normalized)) {
+                    unset($codes[$index]);
+                    $locked->forceFill([
+                        'two_factor_recovery_codes' => array_values($codes),
+                    ])->save();
+
+                    $user->setAttribute('two_factor_recovery_codes', $locked->two_factor_recovery_codes);
+
+                    return true;
+                }
+            }
+
+            return false;
+        });
     }
 }

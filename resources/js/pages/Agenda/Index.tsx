@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import {
     AlertTriangle,
     CalendarClock,
@@ -41,6 +41,7 @@ import { WaitlistDialog, type PrefilledSlot } from '@/components/agenda/Waitlist
 import { WaitingRoomPanel } from '@/components/agenda/WaitingRoomPanel';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/toast';
 import {
     Select,
@@ -58,6 +59,8 @@ import type {
     CalendarSyncInfo,
     ConsultationSchedule,
     DoctorOption,
+    InsurerItem,
+    MedicalServiceItem,
     PatientOption,
     SharedPageProps,
     StatusOption,
@@ -77,6 +80,9 @@ interface AgendaIndexProps {
     waitlist: WaitlistEntryItem[];
     doctors: DoctorOption[];
     patients: PatientOption[];
+    services?: MedicalServiceItem[];
+    insurers?: InsurerItem[];
+    defaultCurrency?: string;
     statusOptions: StatusOption[];
     canDelete: boolean;
     calendarSync: CalendarSyncInfo;
@@ -102,6 +108,9 @@ export default function AgendaIndex({
     waitlist,
     doctors,
     patients,
+    services = [],
+    insurers = [],
+    defaultCurrency = 'DOP',
     statusOptions,
     canDelete,
     calendarSync,
@@ -113,8 +122,18 @@ export default function AgendaIndex({
     const [editingAppointment, setEditingAppointment] = useState<AgendaAppointment | null>(null);
     const [defaultScheduledAt, setDefaultScheduledAt] = useState<string | null>(null);
 
-    const [detailAppointment, setDetailAppointment] = useState<AgendaAppointment | null>(null);
+    const [detailAppointmentId, setDetailAppointmentId] = useState<number | null>(null);
     const [detailOpen, setDetailOpen] = useState(false);
+    const [appointmentToDelete, setAppointmentToDelete] = useState<AgendaAppointment | null>(null);
+    const [deleting, setDeleting] = useState(false);
+
+    // Live polling keeps Waiting Room and schedule changes synchronized across devices
+    usePoll(15000, { only: ['appointments', 'waitingRoom', 'waitlist'] });
+
+    const detailAppointment = useMemo(
+        () => appointments.find((a) => a.id === detailAppointmentId) ?? null,
+        [appointments, detailAppointmentId],
+    );
 
     const [waitlistOpen, setWaitlistOpen] = useState(false);
     const [prefilledSlot, setPrefilledSlot] = useState<PrefilledSlot | null>(null);
@@ -182,16 +201,6 @@ export default function AgendaIndex({
             { status },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    if (detailAppointment?.id === appointmentId) {
-                        const matched = statusOptions.find((o) => o.value === status);
-                        setDetailAppointment((prev) =>
-                            prev
-                                ? { ...prev, status, status_label: matched?.label ?? prev.status_label }
-                                : null,
-                        );
-                    }
-                },
                 onError: (errs) => {
                     const message = errs.status || errs.scheduled_at || Object.values(errs)[0];
                     if (message) toast.error(message);
@@ -255,7 +264,7 @@ export default function AgendaIndex({
             if (key === 'n') {
                 event.preventDefault();
                 setEditingAppointment(null);
-                setDefaultScheduledAt(`${date}T09:00`);
+                setDefaultScheduledAt(defaultNewSlotTime);
                 setFormOpen(true);
             } else if (key === 't') {
                 event.preventDefault();
@@ -282,10 +291,23 @@ export default function AgendaIndex({
     }, [formOpen, detailOpen, waitlistOpen, syncOpen, view, date, selectedDoctorId]);
 
     const handleDelete = (appointment: AgendaAppointment) => {
-        if (!window.confirm(`¿Eliminar la cita de ${appointment.patient_name}?`)) {
-            return;
-        }
-        router.delete(`/appointments/${appointment.id}`, { preserveScroll: true });
+        setAppointmentToDelete(appointment);
+    };
+
+    const confirmDelete = () => {
+        if (!appointmentToDelete) return;
+        setDeleting(true);
+        router.delete(`/appointments/${appointmentToDelete.id}`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setAppointmentToDelete(null);
+                if (detailAppointmentId === appointmentToDelete.id) {
+                    setDetailOpen(false);
+                    setDetailAppointmentId(null);
+                }
+            },
+        });
     };
 
     const openCreateAtSlot = (dateTimeLocal: string) => {
@@ -301,7 +323,7 @@ export default function AgendaIndex({
     };
 
     const openDetail = (appointment: AgendaAppointment) => {
-        setDetailAppointment(appointment);
+        setDetailAppointmentId(appointment.id);
         setDetailOpen(true);
     };
 
@@ -607,7 +629,10 @@ export default function AgendaIndex({
                                                                     {appt.patient_name}
                                                                 </Link>
                                                                 {appt.patient_has_allergies && (
-                                                                    <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+                                                                    <AlertTriangle
+                                                                        className="h-3.5 w-3.5 text-status-void-fg"
+                                                                        aria-label="Tiene alergias registradas"
+                                                                    />
                                                                 )}
                                                                 <span
                                                                     className={cn(
@@ -623,7 +648,7 @@ export default function AgendaIndex({
                                                                 {appt.reason ? ` · ${appt.reason}` : ''}
                                                             </p>
                                                             {appt.notes && (
-                                                                <p className="text-xs text-slate-600">
+                                                                <p className="text-xs text-muted-foreground">
                                                                     {appt.notes}
                                                                 </p>
                                                             )}
@@ -726,7 +751,7 @@ export default function AgendaIndex({
                                                                 type="button"
                                                                 size="icon"
                                                                 variant="ghost"
-                                                                className="h-8 w-8 text-destructive hover:bg-red-50 hover:text-destructive"
+                                                                className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                                 onClick={() => handleDelete(appt)}
                                                                 aria-label="Eliminar cita"
                                                             >
@@ -778,6 +803,9 @@ export default function AgendaIndex({
                 defaultScheduledAt={defaultScheduledAt}
                 doctors={doctors}
                 patients={patients}
+                services={services}
+                insurers={insurers}
+                defaultCurrency={defaultCurrency}
                 existingAppointments={appointments}
             />
 
@@ -796,6 +824,18 @@ export default function AgendaIndex({
                 onOpenChange={setSyncOpen}
                 syncInfo={syncInfo}
                 onSyncInfoChange={setSyncInfo}
+            />
+
+            <ConfirmDialog
+                open={appointmentToDelete !== null}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) setAppointmentToDelete(null);
+                }}
+                title="Eliminar cita"
+                description={`¿Seguro que deseas eliminar permanentemente la cita de ${appointmentToDelete?.patient_name ?? 'este paciente'}?`}
+                confirmLabel="Eliminar cita"
+                loading={deleting}
+                onConfirm={confirmDelete}
             />
         </AppLayout>
     );

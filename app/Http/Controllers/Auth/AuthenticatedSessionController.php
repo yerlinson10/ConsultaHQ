@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -14,7 +16,9 @@ class AuthenticatedSessionController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            'status' => session('status'),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -24,13 +28,27 @@ class AuthenticatedSessionController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $throttleKey = Str::transliterate(Str::lower($credentials['email']).'|'.$request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'email' => "Demasiados intentos de inicio de sesión. Intenta nuevamente en {$seconds} segundos.",
+            ]);
+        }
+
         $remember = $request->boolean('remember');
 
         if (! Auth::attempt($credentials, $remember)) {
+            RateLimiter::hit($throttleKey, 60);
+
             throw ValidationException::withMessages([
                 'email' => 'Las credenciales proporcionadas no coinciden con nuestros registros.',
             ]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $user = Auth::user();
 
@@ -49,6 +67,7 @@ class AuthenticatedSessionController extends Controller
             $request->session()->put([
                 'login.id' => $user->getAuthIdentifier(),
                 'login.remember' => $remember,
+                'login.expires_at' => now()->addMinutes(10)->timestamp,
             ]);
 
             return redirect()->route('two-factor.login');

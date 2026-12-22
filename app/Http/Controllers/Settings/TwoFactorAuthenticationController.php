@@ -23,6 +23,9 @@ class TwoFactorAuthenticationController extends Controller
         $confirmed = $user->hasEnabledTwoFactorAuthentication();
         $pendingConfirmation = $hasSecret && ! $confirmed;
 
+        $revealedUntil = (int) $request->session()->get('two_factor.recovery_codes_revealed_until', 0);
+        $canViewRecoveryCodes = $confirmed && now()->timestamp <= $revealedUntil;
+
         return Inertia::render('Settings/TwoFactor', [
             'twoFactor' => [
                 'enabled' => $confirmed,
@@ -34,7 +37,11 @@ class TwoFactorAuthenticationController extends Controller
                 'manual_secret' => $pendingConfirmation
                     ? (string) $user->two_factor_secret
                     : null,
-                'recovery_codes' => $confirmed
+                'recovery_codes_count' => $confirmed && is_array($user->two_factor_recovery_codes)
+                    ? count($user->two_factor_recovery_codes)
+                    : 0,
+                'recovery_codes_revealed' => $canViewRecoveryCodes,
+                'recovery_codes' => $canViewRecoveryCodes
                     ? ($user->two_factor_recovery_codes ?? [])
                     : [],
             ],
@@ -87,7 +94,23 @@ class TwoFactorAuthenticationController extends Controller
             'two_factor_confirmed_at' => now(),
         ])->save();
 
+        $request->session()->put('two_factor.recovery_codes_revealed_until', now()->addMinutes(5)->timestamp);
+
         return back()->with('success', 'Verificación en dos pasos activada correctamente. Guarda tus códigos de recuperación.');
+    }
+
+    public function revealRecoveryCodes(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+        ], [
+            'current_password.required' => 'Confirma tu contraseña actual para ver los códigos.',
+            'current_password.current_password' => 'La contraseña actual no es correcta.',
+        ]);
+
+        $request->session()->put('two_factor.recovery_codes_revealed_until', now()->addMinutes(5)->timestamp);
+
+        return back()->with('success', 'Códigos de recuperación desbloqueados por 5 minutos.');
     }
 
     public function regenerateRecoveryCodes(Request $request): RedirectResponse
@@ -109,6 +132,8 @@ class TwoFactorAuthenticationController extends Controller
             'two_factor_recovery_codes' => $this->twoFactor->generateRecoveryCodes(),
         ])->save();
 
+        $request->session()->put('two_factor.recovery_codes_revealed_until', now()->addMinutes(5)->timestamp);
+
         return back()->with('success', 'Se generaron nuevos códigos de recuperación. Los anteriores ya no son válidos.');
     }
 
@@ -128,6 +153,8 @@ class TwoFactorAuthenticationController extends Controller
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
         ])->save();
+
+        $request->session()->forget('two_factor.recovery_codes_revealed_until');
 
         return back()->with('success', 'Verificación en dos pasos desactivada.');
     }

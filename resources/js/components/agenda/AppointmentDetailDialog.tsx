@@ -11,6 +11,7 @@ import {
     Stethoscope,
     Trash2,
     User,
+    Wallet,
 } from 'lucide-react';
 import {
     buildGoogleCalendarUrl,
@@ -34,6 +35,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { formatMoney } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import type { AgendaAppointment, AppointmentStatusValue, StatusOption } from '@/types';
 
@@ -146,6 +148,53 @@ export function AppointmentDetailDialog({
                                 {appointment.notes}
                             </p>
                         )}
+                    </div>
+
+                    {/* Billing / Fee Summary */}
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-sm">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <Wallet className="h-4 w-4 shrink-0 text-primary" />
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    {appointment.service_name || 'Monto de consulta'}
+                                </span>
+                            </div>
+                            <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                                {appointment.fee_cents !== null && appointment.fee_cents !== undefined
+                                    ? formatMoney(
+                                          appointment.patient_due_cents ?? appointment.fee_cents,
+                                          appointment.currency || 'DOP',
+                                      )
+                                    : 'Sin monto asignado'}
+                            </p>
+                            {(appointment.paid_cents ?? 0) > 0 && (appointment.balance_cents ?? 0) > 0 && (
+                                <p className="text-[11px] text-muted-foreground tabular-nums">
+                                    Abonado: {formatMoney(appointment.paid_cents ?? 0, appointment.currency || 'DOP')} · Saldo:{' '}
+                                    {formatMoney(appointment.balance_cents ?? 0, appointment.currency || 'DOP')}
+                                </p>
+                            )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                            {appointment.payment_status === 'paid' ? (
+                                <span
+                                    className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                                    style={{
+                                        backgroundColor: 'var(--status-paid-bg)',
+                                        color: 'var(--status-paid-fg)',
+                                        borderColor: 'var(--status-paid-border)',
+                                    }}
+                                >
+                                    Pagado
+                                </span>
+                            ) : (
+                                <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                                    <Link href={`/billing?appointment_id=${appointment.id}`}>
+                                        <Wallet className="h-3.5 w-3.5" />
+                                        Cobrar en caja
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
                     {/* Quick 1-click workflow progression */}

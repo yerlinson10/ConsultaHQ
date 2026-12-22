@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\User;
+use App\Support\ClinicTime;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -15,9 +16,13 @@ class IcalFeedService
      *
      * @param  Collection<int, Appointment>  $appointments
      */
-    public function buildFeed(Collection $appointments, string $calendarName, ?string $timezone = null): string
-    {
-        $tz = $timezone ?: config('app.timezone', 'UTC');
+    public function buildFeed(
+        Collection $appointments,
+        string $calendarName,
+        ?string $timezone = null,
+        bool $privacyMode = false,
+    ): string {
+        $tz = $timezone ?: ClinicTime::DEFAULT_TIMEZONE;
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -31,7 +36,7 @@ class IcalFeedService
         ];
 
         foreach ($appointments as $appointment) {
-            $lines = array_merge($lines, $this->buildEventLines($appointment));
+            $lines = array_merge($lines, $this->buildEventLines($appointment, $privacyMode));
         }
 
         $lines[] = 'END:VCALENDAR';
@@ -41,11 +46,15 @@ class IcalFeedService
 
     public function buildSingleEvent(Appointment $appointment): string
     {
-        $appointment->loadMissing(['patient:id,first_name,last_name', 'doctor:id,name,clinic_name,clinic_address']);
+        $appointment->loadMissing(['patient:id,first_name,last_name', 'doctor:id,name,clinic_name,clinic_address,timezone']);
 
         $calendarName = $appointment->doctor?->clinic_name ?: config('app.name', 'ConsultaHQ');
 
-        return $this->buildFeed(collect([$appointment]), $calendarName);
+        return $this->buildFeed(
+            collect([$appointment]),
+            $calendarName,
+            ClinicTime::timezone($appointment->doctor),
+        );
     }
 
     /**
@@ -73,31 +82,41 @@ class IcalFeedService
     /**
      * @return list<string>
      */
-    private function buildEventLines(Appointment $appointment): array
+    private function buildEventLines(Appointment $appointment, bool $privacyMode = false): array
     {
         $start = $appointment->scheduled_at->copy()->utc();
         $end = $appointment->endsAt()->copy()->utc();
         $updated = ($appointment->updated_at ?? $appointment->created_at ?? now())->copy()->utc();
         $host = parse_url((string) config('app.url', 'http://localhost'), PHP_URL_HOST) ?: 'consultahq.local';
 
-        $patientName = $appointment->patient?->full_name ?? 'Paciente';
         $doctorName = $appointment->doctor?->name ?? 'Médico';
-        $reason = $appointment->reason ? ' — '.$appointment->reason : '';
-        $summary = 'Cita: '.$patientName.$reason;
 
-        $descriptionParts = [
-            'Paciente: '.$patientName,
-            'Médico: '.$doctorName,
-            'Estado: '.$appointment->status->label(),
-            'Duración: '.($appointment->duration_minutes ?: 30).' min',
-        ];
+        if ($privacyMode) {
+            $summary = 'Cita médica reservada #'.$appointment->id;
+            $descriptionParts = [
+                'Médico: '.$doctorName,
+                'Estado: '.$appointment->status->label(),
+                'Duración: '.($appointment->duration_minutes ?: 30).' min',
+            ];
+        } else {
+            $patientName = $appointment->patient?->full_name ?? 'Paciente';
+            $reason = $appointment->reason ? ' — '.$appointment->reason : '';
+            $summary = 'Cita: '.$patientName.$reason;
 
-        if ($appointment->reason) {
-            $descriptionParts[] = 'Motivo: '.$appointment->reason;
-        }
+            $descriptionParts = [
+                'Paciente: '.$patientName,
+                'Médico: '.$doctorName,
+                'Estado: '.$appointment->status->label(),
+                'Duración: '.($appointment->duration_minutes ?: 30).' min',
+            ];
 
-        if ($appointment->notes) {
-            $descriptionParts[] = 'Notas: '.$appointment->notes;
+            if ($appointment->reason) {
+                $descriptionParts[] = 'Motivo: '.$appointment->reason;
+            }
+
+            if ($appointment->notes) {
+                $descriptionParts[] = 'Notas: '.$appointment->notes;
+            }
         }
 
         $icalStatus = match ($appointment->status) {

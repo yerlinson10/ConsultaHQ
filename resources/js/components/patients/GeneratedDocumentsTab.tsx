@@ -10,6 +10,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
     Dialog,
     DialogContent,
@@ -48,16 +49,25 @@ function formatMetadataSummary(doc: GeneratedDocumentItem): string | null {
 export function GeneratedDocumentsTab({ patientId, documents }: GeneratedDocumentsTabProps) {
     const [previewDoc, setPreviewDoc] = useState<GeneratedDocumentItem | null>(null);
     const [typeFilter, setTypeFilter] = useState<'all' | GeneratedDocumentItem['type']>('all');
+    const [docToDelete, setDocToDelete] = useState<GeneratedDocumentItem | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const filtered =
         typeFilter === 'all' ? documents : documents.filter((d) => d.type === typeFilter);
 
     const handleDelete = (doc: GeneratedDocumentItem) => {
-        if (!window.confirm(`¿Eliminar "${doc.title}" del historial del paciente?`)) {
-            return;
-        }
-        router.delete(`/patients/${patientId}/generated-documents/${doc.id}`, {
+        setDocToDelete(doc);
+    };
+
+    const confirmDelete = () => {
+        if (!docToDelete) return;
+        setDeleting(true);
+        router.delete(`/patients/${patientId}/generated-documents/${docToDelete.id}`, {
             preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setDocToDelete(null);
+            },
         });
     };
 
@@ -209,10 +219,32 @@ export function GeneratedDocumentsTab({ patientId, documents }: GeneratedDocumen
                                     </a>
                                 </Button>
                             </DialogFooter>
-                        </>
+                            <ConfirmDialog
+                open={docToDelete !== null}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) setDocToDelete(null);
+                }}
+                title="Eliminar documento emitido"
+                description={`¿Deseas eliminar "${docToDelete?.title ?? ''}" del historial del paciente?`}
+                confirmLabel="Eliminar"
+                loading={deleting}
+                onConfirm={confirmDelete}
+            />
+        </>
                     )}
                 </DialogContent>
             </Dialog>
+            <ConfirmDialog
+                open={docToDelete !== null}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) setDocToDelete(null);
+                }}
+                title="Eliminar documento emitido"
+                description={`¿Deseas eliminar "${docToDelete?.title ?? ''}" del historial del paciente?`}
+                confirmLabel="Eliminar"
+                loading={deleting}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }
