@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\PdfRendererInterface;
 use App\Enums\AuditAction;
 use App\Enums\ClinicalPdfType;
 use App\Jobs\SendClinicalDocumentEmailJob;
@@ -10,7 +11,6 @@ use App\Models\Consultation;
 use App\Models\GeneratedDocument;
 use App\Models\Patient;
 use App\Models\User;
-use App\Services\GotenbergPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
@@ -252,7 +252,7 @@ class DoctorSettingsAndPdfTest extends TestCase
             recipientEmail: 'sofia@example.com',
             customMessage: 'Recupérese pronto.',
         );
-        $job->handle(app(GotenbergPdfService::class));
+        $job->handle(app(PdfRendererInterface::class));
 
         Mail::assertSent(ClinicalDocumentMail::class, function (ClinicalDocumentMail $mail): bool {
             return $mail->hasTo('sofia@example.com')

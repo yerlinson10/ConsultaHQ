@@ -115,7 +115,8 @@ export default function AgendaIndex({
     canDelete,
     calendarSync,
 }: AgendaIndexProps) {
-    const { auth } = usePage<SharedPageProps>().props;
+    const { app, auth } = usePage<SharedPageProps>().props;
+    const isDesktop = Boolean(app?.is_desktop);
     const canAccessClinical = Boolean(auth.user?.can_access_clinical);
 
     const [formOpen, setFormOpen] = useState(false);
@@ -353,21 +354,23 @@ export default function AgendaIndex({
                             </Link>
                         </Button>
                     )}
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setSyncOpen(true)}
-                        className="relative"
-                    >
-                        <CalendarSync className="h-4 w-4 text-primary" />
-                        <span className="hidden md:inline">Sincronizar</span>
-                        {syncInfo.enabled && (
-                            <span
-                                className="h-2 w-2 rounded-full bg-emerald-500"
-                                title="Sincronización activa"
-                            />
-                        )}
-                    </Button>
+                    {!isDesktop && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSyncOpen(true)}
+                            className="relative"
+                        >
+                            <CalendarSync className="h-4 w-4 text-primary" />
+                            <span className="hidden md:inline">Sincronizar</span>
+                            {syncInfo.enabled && (
+                                <span
+                                    className="h-2 w-2 rounded-full bg-emerald-500"
+                                    title="Sincronización activa"
+                                />
+                            )}
+                        </Button>
+                    )}
                     <Button
                         size="sm"
                         variant="outline"
@@ -819,12 +822,14 @@ export default function AgendaIndex({
                 prefilledSlot={prefilledSlot}
             />
 
-            <CalendarSyncDialog
-                open={syncOpen}
-                onOpenChange={setSyncOpen}
-                syncInfo={syncInfo}
-                onSyncInfoChange={setSyncInfo}
-            />
+            {!isDesktop && (
+                <CalendarSyncDialog
+                    open={syncOpen}
+                    onOpenChange={setSyncOpen}
+                    syncInfo={syncInfo}
+                    onSyncInfoChange={setSyncInfo}
+                />
+            )}
 
             <ConfirmDialog
                 open={appointmentToDelete !== null}

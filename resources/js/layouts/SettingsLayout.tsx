@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Building2,
     CalendarClock,
+    HardDriveDownload,
     KeyRound,
     Palette,
     Shield,
@@ -62,6 +63,12 @@ const CLINIC_ITEMS: SettingsNavItem[] = [
         title: 'Equipo y personal',
         href: '/settings/team',
         icon: Users,
+        doctorOnly: true,
+    },
+    {
+        title: 'Respaldos',
+        href: '/settings/backups',
+        icon: HardDriveDownload,
         doctorOnly: true,
     },
     {

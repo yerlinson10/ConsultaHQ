@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\PdfRendererInterface;
 use App\Enums\ClinicalPdfType;
 use App\Enums\DocumentCategory;
 use App\Http\Requests\StorePatientRequest;
@@ -11,7 +12,6 @@ use App\Models\GeneratedDocument;
 use App\Models\Insurer;
 use App\Models\Patient;
 use App\Models\PatientDocument;
-use App\Services\GotenbergPdfService;
 use App\Services\PatientGeneralReportService;
 use App\Support\ClinicTime;
 use App\Support\GeneratedDocumentRecorder;
@@ -432,7 +432,7 @@ class PatientController extends Controller
     public function generalReportPdf(
         Request $request,
         Patient $patient,
-        GotenbergPdfService $pdfService,
+        PdfRendererInterface $pdfService,
     ): HttpResponse {
         Gate::authorize('view', $patient);
         abort_unless($request->user()?->canAccessClinicalData(), 403);

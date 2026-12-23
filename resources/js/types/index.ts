@@ -25,6 +25,8 @@ export interface FlashMessages {
 export interface SharedPageProps {
     app: {
         name: string;
+        mode: 'desktop' | 'web';
+        is_desktop: boolean;
     };
     auth: {
         user: AuthUser | null;

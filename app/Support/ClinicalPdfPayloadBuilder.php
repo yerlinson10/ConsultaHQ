@@ -92,10 +92,13 @@ class ClinicalPdfPayloadBuilder
             ClinicalPdfType::MedicalReport => 'Fecha del informe',
         };
 
+        $qrSvg = self::qrSvg($verificationText);
+
         return [
             'documentTitle' => $type->label(),
             'documentFolio' => $folio,
-            'verificationQrSvg' => self::qrSvg($verificationText),
+            'verificationQrSvg' => $qrSvg,
+            'verificationQrDataUri' => self::qrDataUri($qrSvg),
             'issuedAtLabel' => $issuedAtLabel,
             'issuedAt' => $clinicNow->format('d/m/Y'),
             'validUntil' => $clinicNow->copy()->addDays(30)->format('d/m/Y'),
@@ -186,5 +189,14 @@ class ClinicalPdfPayloadBuilder
         } catch (\Throwable) {
             return '';
         }
+    }
+
+    public static function qrDataUri(string $svg): string
+    {
+        if ($svg === '') {
+            return '';
+        }
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 }

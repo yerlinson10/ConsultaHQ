@@ -17,6 +17,7 @@ use App\Http\Controllers\MedicalTemplateController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDocumentController;
 use App\Http\Controllers\Settings\AppearanceController;
+use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\StaffController;
@@ -312,5 +313,13 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/settings/audit', [SettingsController::class, 'audit'])
             ->middleware('can:viewAny,'.AuditLog::class)
             ->name('settings.audit');
+        Route::get('/settings/backups', [BackupController::class, 'index'])
+            ->name('settings.backups');
+        Route::post('/settings/backups', [BackupController::class, 'store'])
+            ->name('settings.backups.store');
+        Route::patch('/settings/backups/settings', [BackupController::class, 'updateSettings'])
+            ->name('settings.backups.settings');
+        Route::get('/settings/backups/{filename}/download', [BackupController::class, 'download'])
+            ->name('settings.backups.download');
     });
 });

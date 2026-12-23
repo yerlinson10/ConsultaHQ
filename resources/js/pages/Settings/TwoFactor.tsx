@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import {
     Check,
     Copy,
@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
+import type { SharedPageProps } from '@/types';
 
 interface TwoFactorState {
     enabled: boolean;
@@ -34,6 +35,8 @@ interface TwoFactorProps {
 }
 
 export default function TwoFactor({ twoFactor }: TwoFactorProps) {
+    const { app } = usePage<SharedPageProps>().props;
+    const isDesktop = Boolean(app?.is_desktop);
     const [copiedSecret, setCopiedSecret] = useState(false);
     const [copiedCodes, setCopiedCodes] = useState(false);
     const [clipboardError, setClipboardError] = useState<string | null>(null);
@@ -178,6 +181,18 @@ export default function TwoFactor({ twoFactor }: TwoFactorProps) {
                         {/* State 1: Disabled */}
                         {!twoFactor.enabled && !twoFactor.pending_confirmation && (
                             <div className="space-y-4">
+                                {isDesktop && (
+                                    <div
+                                        role="note"
+                                        className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+                                    >
+                                        En modo escritorio local, la verificación en dos pasos es{' '}
+                                        <strong className="font-semibold text-foreground">
+                                            opcional
+                                        </strong>
+                                        . Puedes usar la aplicación normalmente sin activarla o habilitarla aquí si deseas una capa adicional de seguridad.
+                                    </div>
+                                )}
                                 <p className="text-sm text-muted-foreground">
                                     Compatible con Google Authenticator, Authy, 1Password, Microsoft Authenticator y cualquier app TOTP estándar.
                                 </p>

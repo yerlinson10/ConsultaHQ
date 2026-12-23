@@ -2,8 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\PdfRendererInterface;
+use App\Services\DompdfService;
+use App\Services\GotenbergPdfService;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -15,7 +21,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(PdfRendererInterface::class, function (): PdfRendererInterface {
+            return match (config('pdf.driver', 'gotenberg')) {
+                'dompdf' => new DompdfService,
+                default => new GotenbergPdfService,
+            };
+        });
     }
 
     /**
@@ -23,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(DiagnosingHealth::class, function (): void {
+            DB::connection()->select('SELECT 1');
+        });
         RateLimiter::for('login', function (Request $request): Limit {
             $email = Str::transliterate(Str::lower((string) $request->input('email', '')));
 

@@ -35,6 +35,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'app' => [
                 'name' => config('app.name', 'ConsultaHQ'),
+                'mode' => config('app.mode', 'web'),
+                'is_desktop' => config('app.mode', 'web') === 'desktop',
             ],
             'auth' => [
                 'user' => $user ? [

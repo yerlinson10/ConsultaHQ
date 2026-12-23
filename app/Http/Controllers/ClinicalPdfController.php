@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\PdfRendererInterface;
 use App\Enums\ClinicalPdfType;
 use App\Jobs\SendClinicalDocumentEmailJob;
 use App\Models\Consultation;
-use App\Services\GotenbergPdfService;
 use App\Support\ClinicalPdfPayloadBuilder;
 use App\Support\GeneratedDocumentRecorder;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +19,7 @@ class ClinicalPdfController extends Controller
         Request $request,
         Consultation $consultation,
         string $type,
-        GotenbergPdfService $pdfService,
+        PdfRendererInterface $pdfService,
     ): Response {
         Gate::authorize('view', $consultation);
 

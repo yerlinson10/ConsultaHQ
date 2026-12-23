@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\PdfRendererInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use RuntimeException;
 
-class GotenbergPdfService
+class GotenbergPdfService implements PdfRendererInterface
 {
     private readonly string $baseUrl;
 

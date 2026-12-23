@@ -10,13 +10,13 @@
 
 @section('content')
     @if (!empty($patient['background_notes']))
-        <div class="heading">Antecedentes médicos</div>
-        <div class="body-muted rich-content" style="margin-bottom: 16px;">{!! \App\Support\RichTextSanitizer::toHtml($patient['background_notes']) !!}</div>
+        <div class="heading heading-first">Antecedentes médicos</div>
+        <div class="body-muted rich-content" style="margin-bottom: 14px;">{!! \App\Support\RichTextSanitizer::toHtml($patient['background_notes']) !!}</div>
     @endif
 
     @if (!empty($consultation['chief_complaint']))
         <div class="heading">Motivo de consulta</div>
-        <div class="body-text rich-content" style="margin-bottom: 16px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['chief_complaint']) !!}</div>
+        <div class="body-text rich-content" style="margin-bottom: 14px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['chief_complaint']) !!}</div>
     @endif
 
     @if (!empty($consultation['vital_signs']))
@@ -50,7 +50,7 @@
         @endphp
         @if (!empty($vsParts))
             <div class="heading">Signos vitales</div>
-            <div style="background: var(--surface); border: 0.75px solid #e2e8f0; border-radius: 4px; padding: 8px 12px; margin-bottom: 16px; font-size: 10.5px; font-variant-numeric: tabular-nums; break-inside: avoid;">
+            <div style="background: #f8fafc; border: 0.75px solid #e2e8f0; padding: 8px 12px; margin-bottom: 14px; font-size: 10px; page-break-inside: avoid;">
                 {{ implode('  ·  ', $vsParts) }}
             </div>
         @endif
@@ -58,7 +58,7 @@
 
     @if (!empty($consultation['symptoms']))
         <div class="heading">Síntomas y hallazgos clínicos</div>
-        <div class="body-text rich-content" style="margin-bottom: 16px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['symptoms']) !!}</div>
+        <div class="body-text rich-content" style="margin-bottom: 14px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['symptoms']) !!}</div>
     @endif
 
     @if (!empty($consultation['diagnosis']) || !empty($consultation['cie10_codes']))
@@ -66,14 +66,14 @@
         @if (!empty($consultation['cie10_codes']))
             <div style="margin-bottom: 8px;">
                 @foreach ($consultation['cie10_codes'] as $code)
-                    <span style="display: inline-block; background: #f0fdfa; border: 0.75px solid #99f6e4; color: #0f766e; font-size: 9.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; margin: 0 6px 4px 0;">
+                    <span style="display: inline-block; background: #f0fdfa; border: 0.75px solid #99f6e4; color: #0f766e; font-size: 9px; font-weight: 700; padding: 2px 7px; margin: 0 6px 4px 0;">
                         {{ $code['code'] }}@if (!empty($code['description'])) — {{ $code['description'] }}@endif
                     </span>
                 @endforeach
             </div>
         @endif
         @if (!empty($consultation['diagnosis']))
-            <div class="rich-content" style="margin: 0 0 16px 0; font-size: 12px; font-weight: 700; color: var(--ink); line-height: 1.5;">
+            <div class="rich-content" style="margin: 0 0 14px 0; font-size: 11.5px; font-weight: 700; color: #0f172a; line-height: 1.5;">
                 {!! \App\Support\RichTextSanitizer::toHtml($consultation['diagnosis']) !!}
             </div>
         @endif
@@ -81,14 +81,14 @@
 
     @if (!empty($consultation['observations']))
         <div class="heading">Informe y evolución médica</div>
-        <div class="body-text rich-content" style="margin-bottom: 16px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['observations']) !!}</div>
+        <div class="body-text rich-content" style="margin-bottom: 14px;">{!! \App\Support\RichTextSanitizer::toHtml($consultation['observations']) !!}</div>
     @endif
 
     @if (!empty($prescription['items']))
-        <div class="heading" style="margin-top: 20px;">Tratamiento indicado</div>
-        <div style="background: var(--surface); border: 0.75px solid #e2e8f0; border-radius: 4px; padding: 12px 14px; margin-bottom: 12px; break-inside: avoid;">
+        <div class="heading" style="margin-top: 18px;">Tratamiento indicado</div>
+        <div style="background: #f8fafc; border: 0.75px solid #e2e8f0; padding: 10px 14px; margin-bottom: 12px; page-break-inside: avoid;">
             @foreach ($prescription['items'] as $index => $item)
-                <p style="margin: {{ $index === 0 ? '0' : '8px' }} 0 0 0; font-size: 10.5px; line-height: 1.55; color: var(--ink); break-inside: avoid;">
+                <p style="margin: {{ $index === 0 ? '0' : '7px' }} 0 0 0; font-size: 10px; line-height: 1.5; color: #0f172a; page-break-inside: avoid;">
                     <strong>{{ $index + 1 }}. {{ $item['medication'] }}</strong>
                     @php
                         $details = array_filter([
@@ -101,7 +101,7 @@
                         — {{ implode(' · ', $details) }}
                     @endif
                     @if (!empty($item['instructions']))
-                        <br><span style="color: var(--ink-soft);">{{ $item['instructions'] }}</span>
+                        <br><span style="color: #334155;">{{ $item['instructions'] }}</span>
                     @endif
                 </p>
             @endforeach

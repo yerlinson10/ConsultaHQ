@@ -64,6 +64,18 @@ return new class extends Migration
 
     public function up(): void
     {
+        if (config('app.mode') === 'desktop') {
+            $hasDoctor = User::query()
+                ->where('role', UserRole::Doctor->value)
+                ->exists();
+
+            if (! $hasDoctor) {
+                (new RoleAndPermissionSeeder)->run();
+            }
+
+            return;
+        }
+
         Model::withoutEvents(function (): void {
             $doctor = User::query()
                 ->where('role', UserRole::Doctor->value)

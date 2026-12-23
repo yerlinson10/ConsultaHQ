@@ -2,14 +2,15 @@
 
 namespace App\Jobs;
 
+use App\Contracts\PdfRendererInterface;
 use App\Enums\ClinicalPdfType;
 use App\Mail\ClinicalDocumentMail;
 use App\Models\Consultation;
-use App\Services\GotenbergPdfService;
 use App\Support\ClinicalPdfPayloadBuilder;
 use App\Support\GeneratedDocumentRecorder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class SendClinicalDocumentEmailJob implements ShouldQueue
@@ -17,6 +18,15 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
     use Queueable;
 
     public int $tries = 3;
+
+    /**
+     * Progressive retry backoff (seconds) so offline SMTP failures recover cleanly.
+     *
+     * @var list<int>
+     */
+    public array $backoff = [30, 120, 300];
+
+    public int $timeout = 60;
 
     /**
      * @param  array<string, mixed>  $payload
@@ -30,7 +40,7 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
         public readonly ?int $requestedByUserId = null,
     ) {}
 
-    public function handle(GotenbergPdfService $pdfService): void
+    public function handle(PdfRendererInterface $pdfService): void
     {
         $consultation = Consultation::query()
             ->with(['patient', 'doctor', 'prescription.items'])
@@ -65,5 +75,15 @@ class SendClinicalDocumentEmailJob implements ShouldQueue
             clinicPhone: $viewData['doctor']['clinic_phone'] ?? null,
             clinicAddress: $viewData['doctor']['clinic_address'] ?? null,
         ));
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        Log::warning('No se pudo enviar el documento clínico por correo electrónico.', [
+            'consultation_id' => $this->consultationId,
+            'document_type' => $this->documentType,
+            'recipient_email' => $this->recipientEmail,
+            'error' => $exception->getMessage(),
+        ]);
     }
 }

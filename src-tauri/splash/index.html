@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciando ConsultaHQ</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #f8fafc;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card {
+            width: 100%;
+            height: 100%;
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+        }
+        .badge {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: #0f766e;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+        h1 {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #0f172a;
+        }
+        .status {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #475569;
+            min-height: 20px;
+        }
+        .status.error {
+            color: #991b1b;
+        }
+        .track {
+            margin-top: 22px;
+            width: 240px;
+            height: 4px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+        .bar {
+            width: 45%;
+            height: 100%;
+            border-radius: 999px;
+            background: #0f766e;
+            animation: slide 1.4s ease-in-out infinite;
+        }
+        .hint {
+            margin-top: 14px;
+            font-size: 11px;
+            color: #64748b;
+        }
+        @keyframes slide {
+            0% { transform: translateX(-100%); }
+            50% { transform: translateX(130%); }
+            100% { transform: translateX(260%); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .bar {
+                width: 100%;
+                animation: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="card" role="status" aria-live="polite">
+        <div class="badge" aria-hidden="true">+</div>
+        <h1>ConsultaHQ</h1>
+        <p id="status" class="status">Iniciando consultorio local…</p>
+        <div class="track" aria-hidden="true">
+            <div class="bar"></div>
+        </div>
+        <p class="hint">Tus datos permanecen guardados de forma local en este equipo.</p>
+    </main>
+    <script>
+        window.__SET_SPLASH_STATUS__ = function (message, isError) {
+            var el = document.getElementById('status');
+            if (!el) return;
+            el.textContent = message;
+            el.className = isError ? 'status error' : 'status';
+        };
+    </script>
+</body>
+</html>

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
@@ -51,3 +51,31 @@ return Application::configure(basePath: dirname(__DIR__))
             return $response;
         });
     })->create();
+
+$appDataDir = $_ENV['APP_DATA_DIR'] ?? $_SERVER['APP_DATA_DIR'] ?? getenv('APP_DATA_DIR');
+if (is_string($appDataDir) && trim($appDataDir) !== '') {
+    $baseDataDir = rtrim(trim($appDataDir), '/\\');
+    $storagePath = $baseDataDir.DIRECTORY_SEPARATOR.'storage';
+
+    $requiredDirs = [
+        $baseDataDir.DIRECTORY_SEPARATOR.'data',
+        $baseDataDir.DIRECTORY_SEPARATOR.'backups',
+        $storagePath.DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'private',
+        $storagePath.DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'public',
+        $storagePath.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'.DIRECTORY_SEPARATOR.'data',
+        $storagePath.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'.DIRECTORY_SEPARATOR.'locks',
+        $storagePath.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'sessions',
+        $storagePath.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'views',
+        $storagePath.DIRECTORY_SEPARATOR.'logs',
+    ];
+
+    foreach ($requiredDirs as $directory) {
+        if (! is_dir($directory)) {
+            @mkdir($directory, 0755, true);
+        }
+    }
+
+    $app->useStoragePath($storagePath);
+}
+
+return $app;

@@ -11,33 +11,31 @@
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: "DejaVu Sans", Helvetica, Arial, sans-serif;
             color: #0f172a;
             background: {{ $printable ? '#f1f5f9' : '#ffffff' }};
             padding: {{ $printable ? '24px 16px' : '0' }};
-            font-size: 13px;
-            line-height: 1.5;
+            font-size: 12px;
+            line-height: 1.45;
         }
+        table { width: 100%; border-collapse: collapse; }
         .toolbar {
             max-width: 680px;
             margin: 0 auto 16px auto;
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
+            text-align: right;
         }
         .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            display: inline-block;
             padding: 8px 14px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
             text-decoration: none;
             cursor: pointer;
             border: 1px solid #cbd5e1;
             background: #ffffff;
             color: #0f172a;
+            margin-left: 6px;
         }
         .btn-primary {
             background: #0f766e;
@@ -45,142 +43,123 @@
             color: #ffffff;
         }
         .receipt {
-            position: relative;
             max-width: 680px;
             margin: 0 auto;
             background: #ffffff;
             border: {{ $printable ? '1px solid #e2e8f0' : 'none' }};
-            border-radius: {{ $printable ? '12px' : '0' }};
-            padding: 28px;
-            overflow: hidden;
+            padding: 24px;
         }
         .void-banner {
             background: #fef2f2;
             border: 1px solid #fecaca;
             color: #991b1b;
             padding: 10px 14px;
-            border-radius: 8px;
-            margin-bottom: 18px;
-            font-size: 12px;
+            margin-bottom: 16px;
+            font-size: 11px;
         }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 18px;
+        .header-table {
             border-bottom: 2px solid #0f766e;
-            padding-bottom: 16px;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
-        .header-brand {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
+        .header-table td {
+            vertical-align: top;
+            padding-bottom: 14px;
         }
         .clinic-logo {
             max-height: 44px;
             max-width: 100px;
-            object-fit: contain;
+            display: block;
         }
         .clinic-name {
-            font-size: 18px;
+            font-size: 17px;
             font-weight: 700;
             color: #0f172a;
-            letter-spacing: -0.01em;
         }
         .clinic-meta {
             color: #475569;
-            font-size: 11.5px;
+            font-size: 10.5px;
             margin-top: 2px;
         }
-        .receipt-badge { text-align: right; }
         .receipt-label {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: #0f766e;
         }
         .receipt-number {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 16px;
+            font-family: "DejaVu Sans Mono", monospace;
+            font-size: 15px;
             font-weight: 700;
             color: #0f172a;
             margin-top: 2px;
         }
-        .receipt-date { font-size: 11px; color: #64748b; margin-top: 2px; }
-        .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
-            margin-bottom: 20px;
-            break-inside: avoid;
+        .receipt-date { font-size: 10.5px; color: #64748b; margin-top: 2px; }
+        .info-grid {
+            width: 100%;
+            margin-bottom: 18px;
+            page-break-inside: avoid;
         }
         .box {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 12px 14px;
+            padding: 11px 13px;
+            vertical-align: top;
         }
         .box-title {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.06em;
             color: #64748b;
-            margin-bottom: 5px;
+            margin-bottom: 4px;
         }
-        .box-value { font-weight: 600; color: #0f172a; }
-        .box-sub { font-size: 11.5px; color: #475569; margin-top: 2px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-        th {
+        .box-value { font-weight: 700; color: #0f172a; }
+        .box-sub { font-size: 10.5px; color: #475569; margin-top: 2px; }
+        .items-table { margin-bottom: 16px; }
+        .items-table th {
             text-align: left;
-            font-size: 11px;
-            font-weight: 600;
+            font-size: 10px;
+            font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: #64748b;
             border-bottom: 1px solid #cbd5e1;
             padding: 8px 0;
         }
-        td { padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
-        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .totals {
-            margin-left: auto;
+        .items-table td { padding: 11px 0; border-bottom: 1px solid #e2e8f0; }
+        .num { text-align: right; white-space: nowrap; }
+        .totals-table {
             width: 280px;
-            break-inside: avoid;
+            margin-left: auto;
             page-break-inside: avoid;
         }
-        .totals-row {
-            display: flex;
-            justify-content: space-between;
+        .totals-table td {
             padding: 4px 0;
-            font-size: 13px;
+            font-size: 11.5px;
             color: #334155;
         }
-        .totals-row.grand {
+        .totals-grand td {
             border-top: 2px solid #0f172a;
-            margin-top: 6px;
             padding-top: 8px;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 700;
             color: #0f172a;
         }
-        .footer {
-            margin-top: 26px;
-            padding-top: 12px;
+        .footer-table {
+            margin-top: 24px;
             border-top: 1px dashed #cbd5e1;
-            display: flex;
-            justify-content: space-between;
-            font-size: 11px;
+            font-size: 10px;
             color: #64748b;
-            break-inside: avoid;
             page-break-inside: avoid;
+        }
+        .footer-table td {
+            padding-top: 10px;
         }
         @media print {
             body { background: #ffffff; padding: 0; }
             .toolbar { display: none !important; }
-            .receipt { border: none; border-radius: 0; padding: 10px; max-width: none; }
+            .receipt { border: none; padding: 10px; max-width: none; }
         }
     </style>
 </head>
@@ -208,63 +187,74 @@
             </div>
         @endif
 
-        <div class="header">
-            <div class="header-brand">
-                @if (!empty($logoDataUri))
-                    <img class="clinic-logo" src="{{ $logoDataUri }}" alt="Logo">
-                @endif
-                <div>
-                    <div class="clinic-name">{{ $clinicName }}</div>
-                    @if ($doctor)
-                        <div class="clinic-meta">
-                            {{ $doctor->name }}@if ($specialty) · {{ $specialty }}@endif
-                            @if ($licenseNumber) · Exeq. {{ $licenseNumber }}@endif
-                        </div>
+        <table class="header-table">
+            <tr>
+                <td style="width: 64%;">
+                    <table>
+                        <tr>
+                            @if (!empty($logoDataUri))
+                                <td style="padding-right: 10px; width: 1%; white-space: nowrap; vertical-align: top;">
+                                    <img class="clinic-logo" src="{{ $logoDataUri }}" alt="Logo">
+                                </td>
+                            @endif
+                            <td style="vertical-align: top;">
+                                <div class="clinic-name">{{ $clinicName }}</div>
+                                @if ($doctor)
+                                    <div class="clinic-meta">
+                                        {{ $doctor->name }}@if ($specialty) · {{ $specialty }}@endif
+                                        @if ($licenseNumber) · Exeq. {{ $licenseNumber }}@endif
+                                    </div>
+                                @endif
+                                @if ($clinicAddress || $clinicPhone || !empty($clinicRnc))
+                                    <div class="clinic-meta">
+                                        {{ collect([$clinicAddress, $clinicPhone, !empty($clinicRnc) ? "RNC: {$clinicRnc}" : null])->filter()->implode(' · ') }}
+                                    </div>
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td style="width: 36%; text-align: right;">
+                    <div class="receipt-label">Comprobante de pago</div>
+                    <div class="receipt-number">{{ $payment->receipt_number ?? sprintf('REC-%04d', $payment->id) }}</div>
+                    @if ($payment->ncf_number)
+                        <div class="receipt-date" style="font-weight: 700; color: #0f172a;">NCF: {{ $payment->ncf_number }}</div>
                     @endif
-                    @if ($clinicAddress || $clinicPhone || !empty($clinicRnc))
-                        <div class="clinic-meta">
-                            {{ collect([$clinicAddress, $clinicPhone, !empty($clinicRnc) ? "RNC: {$clinicRnc}" : null])->filter()->implode(' · ') }}
-                        </div>
+                    <div class="receipt-date">
+                        {{ ($payment->paid_at ?? $payment->created_at)?->format('d/m/Y h:i A') }}
+                    </div>
+                </td>
+            </tr>
+        </table>
+
+        <table class="info-grid">
+            <tr>
+                <td class="box" style="width: 49%;">
+                    <div class="box-title">Paciente</div>
+                    <div class="box-value">{{ $patient?->full_name ?? '—' }}</div>
+                    @if ($patient?->document_id)
+                        <div class="box-sub">ID / Cédula: {{ $patient->document_id }}</div>
                     @endif
-                </div>
-            </div>
-            <div class="receipt-badge">
-                <div class="receipt-label">Comprobante de pago</div>
-                <div class="receipt-number">{{ $payment->receipt_number ?? sprintf('REC-%04d', $payment->id) }}</div>
-                @if ($payment->ncf_number)
-                    <div class="receipt-date" style="font-weight: 600; color: #0f172a;">NCF: {{ $payment->ncf_number }}</div>
-                @endif
-                <div class="receipt-date">
-                    {{ ($payment->paid_at ?? $payment->created_at)?->format('d/m/Y h:i A') }}
-                </div>
-            </div>
-        </div>
+                    @if ($payment->insurance_provider || $patient?->insurance_provider)
+                        <div class="box-sub">Seguro / ARS: {{ $payment->insurance_provider ?: $patient->insurance_provider }}</div>
+                    @endif
+                    @if ($payment->authorization_number)
+                        <div class="box-sub">Autorización: {{ $payment->authorization_number }}</div>
+                    @endif
+                </td>
+                <td style="width: 2%;"></td>
+                <td class="box" style="width: 49%;">
+                    <div class="box-title">Detalle del pago</div>
+                    <div class="box-value">{{ $payment->methodLabel() }}</div>
+                    @if ($payment->reference)
+                        <div class="box-sub">Referencia: {{ $payment->reference }}</div>
+                    @endif
+                    <div class="box-sub">Estado: {{ $payment->statusLabel() }}</div>
+                </td>
+            </tr>
+        </table>
 
-        <div class="grid">
-            <div class="box">
-                <div class="box-title">Paciente</div>
-                <div class="box-value">{{ $patient?->full_name ?? '—' }}</div>
-                @if ($patient?->document_id)
-                    <div class="box-sub">ID / Cédula: {{ $patient->document_id }}</div>
-                @endif
-                @if ($payment->insurance_provider || $patient?->insurance_provider)
-                    <div class="box-sub">Seguro / ARS: {{ $payment->insurance_provider ?: $patient->insurance_provider }}</div>
-                @endif
-                @if ($payment->authorization_number)
-                    <div class="box-sub">Autorización: {{ $payment->authorization_number }}</div>
-                @endif
-            </div>
-            <div class="box">
-                <div class="box-title">Detalle del pago</div>
-                <div class="box-value">{{ $payment->methodLabel() }}</div>
-                @if ($payment->reference)
-                    <div class="box-sub">Referencia: {{ $payment->reference }}</div>
-                @endif
-                <div class="box-sub">Estado: {{ $payment->statusLabel() }}</div>
-            </div>
-        </div>
-
-        <table>
+        <table class="items-table">
             <thead>
                 <tr>
                     <th>Concepto / Servicio</th>
@@ -276,7 +266,7 @@
                     <td>
                         <strong>{{ $payment->concept ?? $payment->medicalService?->name ?? 'Consulta médica' }}</strong>
                         @if ($payment->notes)
-                            <div style="font-size: 12px; color: #64748b; margin-top: 2px;">{{ $payment->notes }}</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">{{ $payment->notes }}</div>
                         @endif
                     </td>
                     <td class="num">
@@ -286,39 +276,41 @@
             </tbody>
         </table>
 
-        <div class="totals">
+        <table class="totals-table">
             @if ($payment->discount_cents > 0)
-                <div class="totals-row">
-                    <span>Descuento</span>
-                    <span class="num">- {{ \App\Enums\Currency::formatCents($payment->discount_cents, $payment->currency ?: 'DOP') }}</span>
-                </div>
+                <tr>
+                    <td>Descuento</td>
+                    <td class="num">- {{ \App\Enums\Currency::formatCents($payment->discount_cents, $payment->currency ?: 'DOP') }}</td>
+                </tr>
             @endif
             @if ($payment->insurance_coverage_cents > 0)
-                <div class="totals-row">
-                    <span>Cobertura seguro / ARS</span>
-                    <span class="num">- {{ \App\Enums\Currency::formatCents($payment->insurance_coverage_cents, $payment->currency ?: 'DOP') }}</span>
-                </div>
+                <tr>
+                    <td>Cobertura seguro / ARS</td>
+                    <td class="num">- {{ \App\Enums\Currency::formatCents($payment->insurance_coverage_cents, $payment->currency ?: 'DOP') }}</td>
+                </tr>
             @endif
-            <div class="totals-row grand">
-                <span>Total pagado</span>
-                <span class="num">{{ \App\Enums\Currency::formatCents($payment->amount_cents, $payment->currency ?: 'DOP') }}</span>
-            </div>
+            <tr class="totals-grand">
+                <td>Total pagado</td>
+                <td class="num">{{ \App\Enums\Currency::formatCents($payment->amount_cents, $payment->currency ?: 'DOP') }}</td>
+            </tr>
             @if ($payment->method === 'cash' && $payment->amount_received_cents !== null)
-                <div class="totals-row" style="margin-top: 6px; font-size: 12px; color: #64748b;">
-                    <span>Efectivo recibido</span>
-                    <span class="num">{{ \App\Enums\Currency::formatCents($payment->amount_received_cents, $payment->currency ?: 'DOP') }}</span>
-                </div>
-                <div class="totals-row" style="font-size: 12px; color: #64748b;">
-                    <span>Devuelta</span>
-                    <span class="num">{{ \App\Enums\Currency::formatCents($payment->change_cents, $payment->currency ?: 'DOP') }}</span>
-                </div>
+                <tr>
+                    <td style="font-size: 11px; color: #64748b; padding-top: 6px;">Efectivo recibido</td>
+                    <td class="num" style="font-size: 11px; color: #64748b; padding-top: 6px;">{{ \App\Enums\Currency::formatCents($payment->amount_received_cents, $payment->currency ?: 'DOP') }}</td>
+                </tr>
+                <tr>
+                    <td style="font-size: 11px; color: #64748b;">Devuelta</td>
+                    <td class="num" style="font-size: 11px; color: #64748b;">{{ \App\Enums\Currency::formatCents($payment->change_cents, $payment->currency ?: 'DOP') }}</td>
+                </tr>
             @endif
-        </div>
+        </table>
 
-        <div class="footer">
-            <span>Atendido en caja por: {{ $payment->recordedBy?->name ?? '—' }}</span>
-            <span>Gracias por su confianza</span>
-        </div>
+        <table class="footer-table">
+            <tr>
+                <td style="text-align: left;">Atendido en caja por: {{ $payment->recordedBy?->name ?? '—' }}</td>
+                <td style="text-align: right;">Gracias por su confianza</td>
+            </tr>
+        </table>
     </div>
 </body>
 </html>

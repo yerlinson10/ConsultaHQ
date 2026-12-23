@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\PdfRendererInterface;
 use App\Enums\AppointmentStatus;
 use App\Enums\Currency;
 use App\Enums\PaymentMethod;
@@ -16,7 +17,6 @@ use App\Models\MedicalService;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\User;
-use App\Services\GotenbergPdfService;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -544,7 +544,7 @@ class BillingController extends Controller
         ]);
     }
 
-    public function cashCloseoutPdf(Request $request, GotenbergPdfService $pdfService): HttpResponse
+    public function cashCloseoutPdf(Request $request, PdfRendererInterface $pdfService): HttpResponse
     {
         Gate::authorize('viewAny', Payment::class);
 
@@ -628,7 +628,7 @@ class BillingController extends Controller
         return view('pdf.payment-receipt', $this->buildReceiptViewData($payment, printable: true));
     }
 
-    public function receiptPdf(Payment $payment, GotenbergPdfService $pdfService): HttpResponse
+    public function receiptPdf(Payment $payment, PdfRendererInterface $pdfService): HttpResponse
     {
         Gate::authorize('view', $payment);
 

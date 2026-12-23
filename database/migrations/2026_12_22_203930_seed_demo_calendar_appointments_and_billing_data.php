@@ -26,6 +26,10 @@ return new class extends Migration
 
     public function up(): void
     {
+        if (config('app.mode') === 'desktop') {
+            return;
+        }
+
         Model::withoutEvents(function (): void {
             $doctor = User::query()
                 ->where('role', UserRole::Doctor->value)

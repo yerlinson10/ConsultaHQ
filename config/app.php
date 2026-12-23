@@ -17,6 +17,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Runtime Mode & Portable Data Directory
+    |--------------------------------------------------------------------------
+    |
+    | Set APP_MODE=desktop when running inside the local Tauri desktop wrapper
+    | and APP_DATA_DIR to store SQLite, uploads, logs and backups outside the
+    | application installation folder.
+    |
+    */
+
+    'mode' => env('APP_MODE', 'web'),
+
+    'data_dir' => env('APP_DATA_DIR'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

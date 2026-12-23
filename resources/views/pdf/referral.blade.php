@@ -11,22 +11,24 @@
 @section('validity_note')Referencia médica válida por 30 días desde su emisión (vence: {{ $validUntil }})@endsection
 
 @section('content')
-    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px;">
-        <div>
-            <p class="label">Dirigido a</p>
-            <p style="margin: 0; font-size: 13px; font-weight: 700; color: var(--ink);">
-                {{ $extra['referred_to'] ?: 'Especialista correspondiente' }}
-            </p>
-        </div>
-        <div style="text-align: right;">
-            <p class="label">Prioridad</p>
-            <p style="margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $extra['urgency'] === 'urgente' ? '#991b1b' : 'var(--accent)' }};">
-                {{ $extra['urgency'] }}
-            </p>
-        </div>
-    </div>
+    <table style="width: 100%; margin-bottom: 18px;">
+        <tr>
+            <td style="width: 70%; vertical-align: top;">
+                <p class="label">Dirigido a</p>
+                <p style="margin: 0; font-size: 12.5px; font-weight: 700; color: #0f172a;">
+                    {{ $extra['referred_to'] ?: 'Especialista correspondiente' }}
+                </p>
+            </td>
+            <td style="width: 30%; vertical-align: top; text-align: right;">
+                <p class="label">Prioridad</p>
+                <p style="margin: 0; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $extra['urgency'] === 'urgente' ? '#991b1b' : '#0f766e' }};">
+                    {{ $extra['urgency'] }}
+                </p>
+            </td>
+        </tr>
+    </table>
 
-    <div style="font-family: var(--font-serif); font-size: 12px; line-height: 1.85; color: var(--ink); margin-bottom: 18px;">
+    <div style="font-family: 'DejaVu Serif', Georgia, serif; font-size: 11.5px; line-height: 1.8; color: #0f172a; margin-bottom: 16px;">
         <p style="margin: 0 0 10px 0;">Estimado(a) colega:</p>
         <p style="margin: 0; text-align: justify;">
             Por medio de la presente refiero al/la paciente <strong>{{ $patient['full_name'] }}</strong>@if (!empty($patient['age'])) ({{ $patient['age'] }})@endif para evaluación y manejo especializado.
@@ -51,7 +53,7 @@
         @endif
     @endif
 
-    <p style="margin-top: 22px; font-family: var(--font-serif); font-size: 11.5px; color: var(--ink-soft);">
+    <p style="margin-top: 20px; font-family: 'DejaVu Serif', Georgia, serif; font-size: 11px; color: #334155;">
         Agradeciendo de antemano su atención, quedo a su disposición para cualquier información adicional.
     </p>
 @endsection
