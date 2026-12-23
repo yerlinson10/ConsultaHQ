@@ -2,19 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Activity,
+    AlertCircle,
     ArrowLeft,
+    ArrowUpRight,
     CalendarPlus,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     FilePlus2,
     HeartPulse,
+    IdCard,
     Lock,
+    Mail,
     Phone,
     Pill,
     RotateCcw,
     Save,
     ShieldCheck,
+    Sparkles,
     Stethoscope,
-    User,
     Wallet,
     X,
 } from 'lucide-react';
@@ -22,6 +28,7 @@ import { ClinicalTimelinePanel } from '@/components/consultations/ClinicalTimeli
 import { DocumentDeliveryPanel } from '@/components/consultations/DocumentDeliveryPanel';
 import { PrescriptionBuilder } from '@/components/consultations/PrescriptionBuilder';
 import { AllergyAlertBanner } from '@/components/patients/AllergyAlertBanner';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -112,6 +119,7 @@ interface WorkspaceProps {
     prescriptionTemplates: MedicalTemplateItem[];
     hasPreviousPrescription: boolean;
     recentMedications?: RecentMedicationOption[];
+    labStudiesCatalog?: string[];
 }
 
 interface SavedDraftPayload {
@@ -149,11 +157,26 @@ function bmiCategory(bmi: number): string {
     return 'Obesidad';
 }
 
+function bmiTone(bmi: number): 'normal' | 'warn' | 'alert' {
+    if (bmi >= 18.5 && bmi < 25) return 'normal';
+    if (bmi >= 30 || bmi < 16) return 'alert';
+    return 'warn';
+}
+
 function sexLabel(sex?: 'M' | 'F' | 'O' | null): string | null {
     if (sex === 'M') return 'Masculino';
     if (sex === 'F') return 'Femenino';
     if (sex === 'O') return 'Otro';
     return null;
+}
+
+function getPatientInitials(fullName: string): string {
+    return fullName
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
 }
 
 export default function ConsultationWorkspace({
@@ -171,6 +194,7 @@ export default function ConsultationWorkspace({
     prescriptionTemplates,
     hasPreviousPrescription,
     recentMedications = [],
+    labStudiesCatalog,
 }: WorkspaceProps) {
     const [selectedNoteTemplate, setSelectedNoteTemplate] = useState('');
     const [availableInsurers, setAvailableInsurers] = useState<InsurerItem[]>(insurers);
@@ -180,6 +204,8 @@ export default function ConsultationWorkspace({
     const [pendingDraft, setPendingDraft] = useState<SavedDraftPayload | null>(null);
     const [cie10Selection, setCie10Selection] = useState('');
     const [followUpOpen, setFollowUpOpen] = useState(false);
+    const [vitalsExpanded, setVitalsExpanded] = useState(true);
+    const [activeSection, setActiveSection] = useState<string>('section-vitals');
 
     const isEditing = Boolean(consultation);
     const isSigned = Boolean(consultation?.signed_at);
@@ -259,6 +285,7 @@ export default function ConsultationWorkspace({
 
     const hasUnsavedChanges = !isSigned && (isDirty || feeInputsDirty);
     const submittingRef = useRef(false);
+    const manualScrollUntilRef = useRef<number>(0);
 
     // Check localStorage draft on mount
     useEffect(() => {
@@ -359,21 +386,147 @@ export default function ConsultationWorkspace({
         [data.vital_signs.weight_kg, data.vital_signs.height_cm],
     );
 
-    const vitalsWarnings = useMemo(() => {
-        const warnings: string[] = [];
+    const vitalsAnalysis = useMemo(() => {
         const sys = Number(data.vital_signs.bp_systolic);
         const dia = Number(data.vital_signs.bp_diastolic);
         const hr = Number(data.vital_signs.heart_rate);
+        const rr = Number(data.vital_signs.respiratory_rate);
         const temp = Number(data.vital_signs.temperature_c);
         const spo2 = Number(data.vital_signs.spo2);
 
+        const flags = {
+            bpSys: Boolean(sys && (sys >= 140 || sys < 90)),
+            bpDia: Boolean(dia && (dia >= 90 || dia < 60)),
+            hr: Boolean(hr && (hr > 100 || hr < 55)),
+            rr: Boolean(rr && (rr > 22 || rr < 12)),
+            temp: Boolean(temp && (temp >= 38 || temp < 35.5)),
+            spo2: Boolean(spo2 && spo2 < 94),
+        };
+
+        const warnings: string[] = [];
         if ((sys && sys >= 140) || (dia && dia >= 90)) warnings.push('PA elevada');
         if (sys && sys < 90) warnings.push('PA baja');
         if (hr && (hr > 100 || hr < 55)) warnings.push('FC fuera de rango');
+        if (rr && (rr > 22 || rr < 12)) warnings.push('FR alterada');
         if (temp && temp >= 38) warnings.push('Fiebre');
+        if (temp && temp < 35.5) warnings.push('Hipotermia');
         if (spo2 && spo2 < 94) warnings.push('SpO₂ baja');
-        return warnings;
+
+        const filledCount = [
+            data.vital_signs.bp_systolic,
+            data.vital_signs.bp_diastolic,
+            data.vital_signs.heart_rate,
+            data.vital_signs.respiratory_rate,
+            data.vital_signs.temperature_c,
+            data.vital_signs.spo2,
+            data.vital_signs.weight_kg,
+            data.vital_signs.height_cm,
+        ].filter((val) => val !== null && val !== undefined && String(val).trim() !== '').length;
+
+        return { warnings, flags, filledCount };
     }, [data.vital_signs]);
+
+    const vitalsWarnings = vitalsAnalysis.warnings;
+    const vitalFlags = vitalsAnalysis.flags;
+    const vitalsFilledCount = vitalsAnalysis.filledCount;
+
+    const scrollToSection = useCallback((sectionId: string) => {
+        setActiveSection(sectionId);
+        manualScrollUntilRef.current = Date.now() + 650;
+        const element = document.getElementById(sectionId);
+        if (!element) return;
+
+        // Scroll only the nearest overflow-y container (AppLayout uses fixed inset-0 overflow-hidden).
+        // Calling element.scrollIntoView() can scroll the outer fixed shell and break the layout.
+        let scrollContainer: HTMLElement | null = element.parentElement;
+        while (scrollContainer) {
+            const style = window.getComputedStyle(scrollContainer);
+            if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+                break;
+            }
+            scrollContainer = scrollContainer.parentElement;
+        }
+
+        if (!scrollContainer) {
+            return;
+        }
+
+        const stickyNavOffset = 64;
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const elementRect = element.getBoundingClientRect();
+        const rawTop = scrollContainer.scrollTop + (elementRect.top - containerRect.top) - stickyNavOffset;
+        const maxScroll = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+        const clampedTop = Math.max(0, Math.min(rawTop, maxScroll));
+
+        scrollContainer.scrollTo({ top: clampedTop, behavior: 'smooth' });
+    }, []);
+
+    // Scroll-spy: update active tab as the user scrolls through sections
+    useEffect(() => {
+        const sectionIds = [
+            'section-vitals',
+            'section-note',
+            'section-prescription',
+            'section-billing',
+            'section-documents',
+        ];
+        const firstEl = document.getElementById(sectionIds[0]);
+        if (!firstEl) return;
+
+        let scrollContainer: HTMLElement | null = firstEl.parentElement;
+        while (scrollContainer) {
+            const style = window.getComputedStyle(scrollContainer);
+            if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+                break;
+            }
+            scrollContainer = scrollContainer.parentElement;
+        }
+        if (!scrollContainer) return;
+
+        const container = scrollContainer;
+        let rafId: number | null = null;
+
+        const updateActive = () => {
+            rafId = null;
+            if (Date.now() < manualScrollUntilRef.current) return;
+
+            const containerRect = container.getBoundingClientRect();
+            const isAtBottom =
+                container.scrollTop + container.clientHeight >= container.scrollHeight - 24;
+
+            if (isAtBottom) {
+                setActiveSection(sectionIds[sectionIds.length - 1]);
+                return;
+            }
+
+            const activationLine = containerRect.top + 120;
+            let current = sectionIds[0];
+
+            for (const id of sectionIds) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                const rect = el.getBoundingClientRect();
+                if (rect.top <= activationLine) {
+                    current = id;
+                }
+            }
+
+            setActiveSection((prev) => (prev === current ? prev : current));
+        };
+
+        const handleScroll = () => {
+            if (rafId !== null) return;
+            rafId = window.requestAnimationFrame(updateActive);
+        };
+
+        container.addEventListener('scroll', handleScroll, { passive: true });
+        return () => {
+            container.removeEventListener('scroll', handleScroll);
+            if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+            }
+        };
+    }, []);
 
     const updateVital = (field: keyof VitalSignsData, rawValue: string) => {
         if (isSigned) return;
@@ -782,56 +935,109 @@ export default function ConsultationWorkspace({
                 <AllergyAlertBanner allergies={patient.allergies} />
 
                 {/* Contexto clínico rápido del paciente */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs">
-                    <div className="flex items-center gap-1.5 font-medium text-foreground">
-                        <User className="h-3.5 w-3.5 text-primary" />
-                        <Link
-                            href={`/patients/${patient.id}`}
-                            className="hover:text-primary hover:underline"
-                        >
-                            {patient.full_name}
-                        </Link>
+                <section
+                    aria-label="Resumen del paciente"
+                    className="rounded-xl border border-border bg-card px-4 py-3.5 shadow-xs sm:px-5"
+                >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                            <Avatar className="h-11 w-11 shrink-0 border border-primary/20">
+                                <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
+                                    {getPatientInitials(patient.full_name) || 'P'}
+                                </AvatarFallback>
+                            </Avatar>
+
+                            <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                        href={`/patients/${patient.id}`}
+                                        className="truncate text-base font-semibold tracking-tight text-foreground hover:text-primary hover:underline"
+                                    >
+                                        {patient.full_name}
+                                    </Link>
+                                    {patient.blood_type && (
+                                        <Badge variant="outline" className="border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                            Tipo {patient.blood_type}
+                                        </Badge>
+                                    )}
+                                    <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-medium">
+                                        {patient.insurance_provider
+                                            ? `ARS: ${patient.insurance_provider}`
+                                            : 'Paciente privado'}
+                                    </Badge>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                    {(ageLabel || sexLabel(patient.sex)) && (
+                                        <span className="tabular-nums">
+                                            {[ageLabel, sexLabel(patient.sex)].filter(Boolean).join(' · ')}
+                                        </span>
+                                    )}
+                                    {patient.document_id && (
+                                        <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                            <IdCard className="h-3.5 w-3.5 text-muted-foreground/80" aria-hidden="true" />
+                                            {patient.document_id}
+                                        </span>
+                                    )}
+                                    {patient.phone && (
+                                        <a
+                                            href={`tel:${patient.phone}`}
+                                            className="inline-flex items-center gap-1.5 tabular-nums transition-colors hover:text-foreground"
+                                        >
+                                            <Phone className="h-3.5 w-3.5 text-muted-foreground/80" aria-hidden="true" />
+                                            {patient.phone}
+                                        </a>
+                                    )}
+                                    {patient.email && (
+                                        <a
+                                            href={`mailto:${patient.email}`}
+                                            className="inline-flex items-center gap-1.5 truncate transition-colors hover:text-foreground"
+                                        >
+                                            <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" aria-hidden="true" />
+                                            <span className="truncate">{patient.email}</span>
+                                        </a>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+                                <Link href={`/patients/${patient.id}`}>
+                                    Ver expediente
+                                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        </div>
                     </div>
-                    {ageLabel && <span className="tabular-nums text-muted-foreground">{ageLabel}</span>}
-                    {sexLabel(patient.sex) && (
-                        <span className="text-muted-foreground">{sexLabel(patient.sex)}</span>
-                    )}
-                    {patient.blood_type && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-semibold">
-                            Tipo {patient.blood_type}
-                        </Badge>
-                    )}
-                    {patient.phone && (
-                        <span className="inline-flex items-center gap-1 tabular-nums text-muted-foreground">
-                            <Phone className="h-3 w-3" />
-                            {patient.phone}
-                        </span>
-                    )}
-                    {patient.insurance_provider && (
-                        <span className="text-muted-foreground">ARS: {patient.insurance_provider}</span>
-                    )}
-                    {patient.chronic_conditions && patient.chronic_conditions.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1">
-                            <span className="font-medium text-muted-foreground">Crónicas:</span>
-                            {patient.chronic_conditions.map((cond) => (
-                                <Badge key={cond} variant="secondary" className="px-1.5 py-0 text-[10px]">
-                                    {cond}
-                                </Badge>
-                            ))}
+
+                    {((patient.chronic_conditions && patient.chronic_conditions.length > 0) ||
+                        (patient.habitual_medications && patient.habitual_medications.length > 0)) && (
+                        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 pt-2.5 text-xs">
+                            {patient.chronic_conditions && patient.chronic_conditions.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-medium text-muted-foreground">Crónicas:</span>
+                                    {patient.chronic_conditions.map((cond) => (
+                                        <Badge key={cond} variant="secondary" className="px-2 py-0 text-[11px]">
+                                            {cond}
+                                        </Badge>
+                                    ))}
+                                </div>
+                            )}
+                            {patient.habitual_medications && patient.habitual_medications.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Pill className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                    <span className="font-medium text-muted-foreground">Habitual:</span>
+                                    {patient.habitual_medications.map((med) => (
+                                        <Badge key={med} variant="outline" className="px-2 py-0 text-[11px]">
+                                            {med}
+                                        </Badge>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
-                    {patient.habitual_medications && patient.habitual_medications.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1">
-                            <Pill className="h-3 w-3 text-primary" />
-                            <span className="font-medium text-muted-foreground">Habitual:</span>
-                            {patient.habitual_medications.map((med) => (
-                                <Badge key={med} variant="outline" className="px-1.5 py-0 text-[10px]">
-                                    {med}
-                                </Badge>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                </section>
 
                 {/* Banner de firma médico-legal */}
                 {isSigned && consultation?.signed_at && (
@@ -893,29 +1099,101 @@ export default function ConsultationWorkspace({
                 )}
 
                 {/* Layout de 2 columnas */}
-                <div className="grid gap-5 lg:grid-cols-12">
+                <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
                     {/* Columna izquierda: Formulario de consulta activa + recetario + PDF */}
                     <div className="min-w-0 space-y-4 lg:col-span-8">
+                        {/* Navegación rápida minimalista por secciones */}
+                        <nav
+                            aria-label="Secciones de la consulta"
+                            className="sticky top-0 z-20 -mx-1 flex items-center gap-1 overflow-x-auto border-b border-border bg-background/95 px-1 backdrop-blur supports-[backdrop-filter]:bg-background/85"
+                        >
+                            {[
+                                {
+                                    id: 'section-vitals',
+                                    label: 'Signos',
+                                    count: vitalsFilledCount > 0 ? `${vitalsFilledCount}/8` : null,
+                                    alert: vitalsWarnings.length > 0,
+                                },
+                                {
+                                    id: 'section-note',
+                                    label: 'Nota clínica',
+                                    count: data.cie10_codes.length > 0 ? String(data.cie10_codes.length) : null,
+                                    alert: Boolean(errors.chief_complaint || errors.diagnosis),
+                                },
+                                {
+                                    id: 'section-prescription',
+                                    label: 'Receta',
+                                    count:
+                                        data.prescription_items.length > 0
+                                            ? String(data.prescription_items.length)
+                                            : null,
+                                    alert: hasUnacknowledgedAllergyConflict,
+                                },
+                                {
+                                    id: 'section-billing',
+                                    label: 'Honorarios',
+                                    count: null,
+                                    alert: false,
+                                },
+                                {
+                                    id: 'section-documents',
+                                    label: 'Documentos',
+                                    count: null,
+                                    alert: false,
+                                },
+                            ].map((item) => {
+                                const isActive = activeSection === item.id;
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => scrollToSection(item.id)}
+                                        className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md px-3 py-2.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${
+                                            isActive
+                                                ? 'font-medium text-foreground'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <span>{item.label}</span>
+                                        {item.count && (
+                                            <span className="text-xs tabular-nums text-muted-foreground">
+                                                {item.count}
+                                            </span>
+                                        )}
+                                        {item.alert && (
+                                            <span
+                                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                        <span
+                                            className={`absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-colors ${
+                                                isActive ? 'bg-primary' : 'bg-transparent'
+                                            }`}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                );
+                            })}
+                        </nav>
+
                         <form onSubmit={handleSubmit} className="space-y-4">
                             {/* Signos vitales estructurados */}
-                            <Card>
-                                <CardHeader className="pb-3">
+                            <Card id="section-vitals" className="scroll-mt-20">
+                                <CardHeader className={vitalsExpanded ? 'pb-3' : 'py-3.5'}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div>
+                                        <div className="min-w-0">
                                             <CardTitle className="flex items-center gap-2 text-base">
-                                                <HeartPulse className="h-4 w-4 text-primary" />
-                                                Signos vitales y antropometría
+                                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                                                    <HeartPulse className="h-4 w-4" />
+                                                </span>
+                                                Signos vitales
+                                                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                                                    {vitalsFilledCount}/8
+                                                </span>
                                             </CardTitle>
-                                            <CardDescription>
-                                                Registra constantes estructuradas para seguimiento longitudinal.
-                                            </CardDescription>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            {computedBmi !== null && (
-                                                <Badge variant="secondary" className="tabular-nums text-xs">
-                                                    IMC {computedBmi} ({bmiCategory(computedBmi)})
-                                                </Badge>
-                                            )}
                                             {vitalsWarnings.map((warn) => (
                                                 <span
                                                     key={warn}
@@ -930,323 +1208,548 @@ export default function ConsultationWorkspace({
                                                     {warn}
                                                 </span>
                                             ))}
-                                        </div>
-                                    </div>
-                                </CardHeader>
-                                <CardContent>
-                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_bp_sys" className="text-xs">
-                                                PA Sist. (mmHg)
-                                            </Label>
-                                            <Input
-                                                id="vital_bp_sys"
-                                                type="number"
-                                                inputMode="numeric"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.bp_systolic ?? ''}
-                                                onChange={(e) => updateVital('bp_systolic', e.target.value)}
-                                                placeholder="120"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_bp_dia" className="text-xs">
-                                                PA Diast. (mmHg)
-                                            </Label>
-                                            <Input
-                                                id="vital_bp_dia"
-                                                type="number"
-                                                inputMode="numeric"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.bp_diastolic ?? ''}
-                                                onChange={(e) => updateVital('bp_diastolic', e.target.value)}
-                                                placeholder="80"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_hr" className="text-xs">
-                                                FC (lpm)
-                                            </Label>
-                                            <Input
-                                                id="vital_hr"
-                                                type="number"
-                                                inputMode="numeric"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.heart_rate ?? ''}
-                                                onChange={(e) => updateVital('heart_rate', e.target.value)}
-                                                placeholder="72"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_rr" className="text-xs">
-                                                FR (rpm)
-                                            </Label>
-                                            <Input
-                                                id="vital_rr"
-                                                type="number"
-                                                inputMode="numeric"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.respiratory_rate ?? ''}
-                                                onChange={(e) =>
-                                                    updateVital('respiratory_rate', e.target.value)
-                                                }
-                                                placeholder="16"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_temp" className="text-xs">
-                                                Temp (°C)
-                                            </Label>
-                                            <Input
-                                                id="vital_temp"
-                                                type="number"
-                                                inputMode="decimal"
-                                                step="0.1"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.temperature_c ?? ''}
-                                                onChange={(e) => updateVital('temperature_c', e.target.value)}
-                                                placeholder="36.6"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_spo2" className="text-xs">
-                                                SpO₂ (%)
-                                            </Label>
-                                            <Input
-                                                id="vital_spo2"
-                                                type="number"
-                                                inputMode="numeric"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.spo2 ?? ''}
-                                                onChange={(e) => updateVital('spo2', e.target.value)}
-                                                placeholder="98"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_weight" className="text-xs">
-                                                Peso (kg)
-                                            </Label>
-                                            <Input
-                                                id="vital_weight"
-                                                type="number"
-                                                inputMode="decimal"
-                                                step="0.1"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.weight_kg ?? ''}
-                                                onChange={(e) => updateVital('weight_kg', e.target.value)}
-                                                placeholder="70.0"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label htmlFor="vital_height" className="text-xs">
-                                                Talla (cm)
-                                            </Label>
-                                            <Input
-                                                id="vital_height"
-                                                type="number"
-                                                inputMode="decimal"
-                                                step="0.5"
-                                                disabled={isSigned}
-                                                value={data.vital_signs.height_cm ?? ''}
-                                                onChange={(e) => updateVital('height_cm', e.target.value)}
-                                                placeholder="170"
-                                                className="tabular-nums"
-                                            />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            {/* Nota clínica principal */}
-                            <Card>
-                                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                                    <div>
-                                        <CardTitle className="flex items-center gap-2 text-base">
-                                            <Stethoscope className="h-4 w-4 text-primary" />
-                                            {isEditing ? 'Consulta clínica activa' : 'Nueva consulta clínica'}
-                                        </CardTitle>
-                                        <CardDescription>
-                                            Información médica confidencial. Atajo rápido: Ctrl/Cmd + S para guardar.
-                                        </CardDescription>
-                                    </div>
-
-                                    {!isSigned && noteTemplates.length > 0 && (
-                                        <Select
-                                            value={selectedNoteTemplate || ''}
-                                            onValueChange={(value) => applyNoteTemplate(value)}
-                                        >
-                                            <SelectTrigger
-                                                aria-label="Aplicar plantilla de informe"
-                                                className="h-8 w-64 text-xs font-medium"
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-8 gap-1 px-2 text-xs text-muted-foreground"
+                                                onClick={() => setVitalsExpanded((prev) => !prev)}
+                                                aria-expanded={vitalsExpanded}
                                             >
-                                                <SelectValue placeholder="Aplicar plantilla de informe..." />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {noteTemplates.map((tpl) => (
-                                                    <SelectItem key={tpl.id} value={String(tpl.id)}>
-                                                        [{tpl.type_label}] {tpl.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
+                                                {vitalsExpanded ? (
+                                                    <>
+                                                        Contraer
+                                                        <ChevronUp className="h-3.5 w-3.5" />
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        Expandir
+                                                        <ChevronDown className="h-3.5 w-3.5" />
+                                                    </>
+                                                )}
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    {/* Resumen compacto cuando está contraído */}
+                                    {!vitalsExpanded && (
+                                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                                            {(data.vital_signs.bp_systolic || data.vital_signs.bp_diastolic) && (
+                                                <span className="rounded-md bg-muted/60 px-2 py-0.5 tabular-nums">
+                                                    PA: <strong className="text-foreground">{data.vital_signs.bp_systolic ?? '—'}/{data.vital_signs.bp_diastolic ?? '—'}</strong> mmHg
+                                                </span>
+                                            )}
+                                            {data.vital_signs.heart_rate && (
+                                                <span className="rounded-md bg-muted/60 px-2 py-0.5 tabular-nums">
+                                                    FC: <strong className="text-foreground">{data.vital_signs.heart_rate}</strong> lpm
+                                                </span>
+                                            )}
+                                            {data.vital_signs.temperature_c && (
+                                                <span className="rounded-md bg-muted/60 px-2 py-0.5 tabular-nums">
+                                                    Temp: <strong className="text-foreground">{data.vital_signs.temperature_c}</strong> °C
+                                                </span>
+                                            )}
+                                            {data.vital_signs.spo2 && (
+                                                <span className="rounded-md bg-muted/60 px-2 py-0.5 tabular-nums">
+                                                    SpO₂: <strong className="text-foreground">{data.vital_signs.spo2}%</strong>
+                                                </span>
+                                            )}
+                                            {computedBmi !== null && (
+                                                <span className="rounded-md bg-muted/60 px-2 py-0.5 tabular-nums">
+                                                    IMC: <strong className="text-foreground">{computedBmi}</strong> ({bmiCategory(computedBmi)})
+                                                </span>
+                                            )}
+                                            {vitalsFilledCount === 0 && (
+                                                <span className="italic">Sin signos registrados todavía.</span>
+                                            )}
+                                        </div>
                                     )}
                                 </CardHeader>
 
-                                <CardContent className="space-y-4">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="chief_complaint">Motivo de consulta *</Label>
-                                        <Textarea
-                                            id="chief_complaint"
-                                            required
-                                            disabled={isSigned}
-                                            value={data.chief_complaint}
-                                            onChange={(e) => setData('chief_complaint', e.target.value)}
-                                            placeholder="Motivo principal referido por el paciente..."
-                                            className="min-h-[64px]"
-                                        />
-                                        {errors.chief_complaint && (
-                                            <p className="text-xs text-destructive">
-                                                {errors.chief_complaint}
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="symptoms">Síntomas y exploración física</Label>
-                                        <Textarea
-                                            id="symptoms"
-                                            disabled={isSigned}
-                                            value={data.symptoms}
-                                            onChange={(e) => setData('symptoms', e.target.value)}
-                                            placeholder="Evolución, hallazgos relevantes en el examen físico..."
-                                        />
-                                        {errors.symptoms && (
-                                            <p className="text-xs text-destructive">{errors.symptoms}</p>
-                                        )}
-                                    </div>
-
-                                    {/* Códigos diagnósticos CIE-10 */}
-                                    <div className="space-y-2">
-                                        <Label htmlFor="cie10_picker">Códigos CIE-10</Label>
-                                        {!isSigned && (
-                                            <SearchableSelect
-                                                id="cie10_picker"
-                                                value={cie10Selection}
-                                                onValueChange={addCie10Code}
-                                                options={cie10Options}
-                                                placeholder="Buscar código o patología CIE-10 (ej. I10, J02.9, hipertensión)..."
-                                                searchPlaceholder="Filtrar CIE-10 o escribir código personalizado..."
-                                                quickCreateLabel="Añadir código personalizado"
-                                                onQuickCreate={handleQuickCreateCie10}
-                                                allowClear={false}
-                                            />
-                                        )}
-                                        {data.cie10_codes.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                                {data.cie10_codes.map((entry) => (
-                                                    <span
-                                                        key={entry.code}
-                                                        className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
-                                                    >
-                                                        <span className="font-mono font-semibold">
-                                                            {entry.code}
-                                                        </span>
-                                                        <span className="text-foreground">
-                                                            {entry.description}
-                                                        </span>
-                                                        {!isSigned && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => removeCie10Code(entry.code)}
-                                                                className="rounded-full p-0.5 hover:bg-primary/15"
-                                                                aria-label={`Quitar código ${entry.code}`}
-                                                            >
-                                                                <X className="h-3 w-3" />
-                                                            </button>
-                                                        )}
+                                {vitalsExpanded && (
+                                    <CardContent className="space-y-4">
+                                        {/* Fila 1: Signos cardiovasculares y respiratorios */}
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                                            {/* Presión arterial agrupada */}
+                                            <div
+                                                className={`rounded-lg border p-2.5 sm:col-span-5 ${
+                                                    vitalFlags.bpSys || vitalFlags.bpDia
+                                                        ? 'border-destructive/50 bg-destructive/5'
+                                                        : 'border-border/80 bg-muted/20'
+                                                }`}
+                                            >
+                                                <div className="mb-1.5 flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-medium text-foreground">
+                                                        Presión arterial
                                                     </span>
-                                                ))}
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <div className="relative flex-1">
+                                                        <Label htmlFor="vital_bp_sys" className="sr-only">
+                                                            PA Sistólica (mmHg)
+                                                        </Label>
+                                                        <Input
+                                                            id="vital_bp_sys"
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            disabled={isSigned}
+                                                            value={data.vital_signs.bp_systolic ?? ''}
+                                                            onChange={(e) => updateVital('bp_systolic', e.target.value)}
+                                                            placeholder="120"
+                                                            className={`bg-card tabular-nums ${
+                                                                vitalFlags.bpSys ? 'border-destructive focus-visible:ring-destructive/30' : ''
+                                                            }`}
+                                                        />
+                                                    </div>
+                                                    <span className="text-sm font-semibold text-muted-foreground">/</span>
+                                                    <div className="relative flex-1">
+                                                        <Label htmlFor="vital_bp_dia" className="sr-only">
+                                                            PA Diastólica (mmHg)
+                                                        </Label>
+                                                        <Input
+                                                            id="vital_bp_dia"
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            disabled={isSigned}
+                                                            value={data.vital_signs.bp_diastolic ?? ''}
+                                                            onChange={(e) => updateVital('bp_diastolic', e.target.value)}
+                                                            placeholder="80"
+                                                            className={`bg-card tabular-nums ${
+                                                                vitalFlags.bpDia ? 'border-destructive focus-visible:ring-destructive/30' : ''
+                                                            }`}
+                                                        />
+                                                    </div>
+                                                    <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                                                        mmHg
+                                                    </span>
+                                                </div>
                                             </div>
-                                        )}
+
+                                            {/* FC */}
+                                            <div className="space-y-1.5 sm:col-span-2">
+                                                <Label htmlFor="vital_hr" className="text-xs">
+                                                    FC
+                                                </Label>
+                                                <div className="relative">
+                                                    <Input
+                                                        id="vital_hr"
+                                                        type="number"
+                                                        inputMode="numeric"
+                                                        disabled={isSigned}
+                                                        value={data.vital_signs.heart_rate ?? ''}
+                                                        onChange={(e) => updateVital('heart_rate', e.target.value)}
+                                                        placeholder="72"
+                                                        className={`pr-10 tabular-nums ${
+                                                            vitalFlags.hr ? 'border-destructive bg-destructive/5 focus-visible:ring-destructive/30' : ''
+                                                        }`}
+                                                    />
+                                                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                        lpm
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* FR */}
+                                            <div className="space-y-1.5 sm:col-span-2">
+                                                <Label htmlFor="vital_rr" className="text-xs">
+                                                    FR
+                                                </Label>
+                                                <div className="relative">
+                                                    <Input
+                                                        id="vital_rr"
+                                                        type="number"
+                                                        inputMode="numeric"
+                                                        disabled={isSigned}
+                                                        value={data.vital_signs.respiratory_rate ?? ''}
+                                                        onChange={(e) => updateVital('respiratory_rate', e.target.value)}
+                                                        placeholder="16"
+                                                        className={`pr-10 tabular-nums ${
+                                                            vitalFlags.rr ? 'border-destructive bg-destructive/5 focus-visible:ring-destructive/30' : ''
+                                                        }`}
+                                                    />
+                                                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                        rpm
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* Temp + SpO2 on compact grid */}
+                                            <div className="grid grid-cols-2 gap-3 sm:col-span-3">
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-baseline justify-between gap-1">
+                                                        <Label htmlFor="vital_temp" className="text-xs">
+                                                            Temp.
+                                                        </Label>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <Input
+                                                            id="vital_temp"
+                                                            type="number"
+                                                            inputMode="decimal"
+                                                            step="0.1"
+                                                            disabled={isSigned}
+                                                            value={data.vital_signs.temperature_c ?? ''}
+                                                            onChange={(e) => updateVital('temperature_c', e.target.value)}
+                                                            placeholder="36.6"
+                                                            className={`pr-7 tabular-nums ${
+                                                                vitalFlags.temp ? 'border-destructive bg-destructive/5 focus-visible:ring-destructive/30' : ''
+                                                            }`}
+                                                        />
+                                                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                            °C
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-baseline justify-between gap-1">
+                                                        <Label htmlFor="vital_spo2" className="text-xs">
+                                                            SpO₂
+                                                        </Label>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <Input
+                                                            id="vital_spo2"
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            disabled={isSigned}
+                                                            value={data.vital_signs.spo2 ?? ''}
+                                                            onChange={(e) => updateVital('spo2', e.target.value)}
+                                                            placeholder="98"
+                                                            className={`pr-6 tabular-nums ${
+                                                                vitalFlags.spo2 ? 'border-destructive bg-destructive/5 focus-visible:ring-destructive/30' : ''
+                                                            }`}
+                                                        />
+                                                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                            %
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Fila 2: Antropometría + IMC calculado en vivo */}
+                                        <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-3 sm:grid-cols-3">
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="vital_weight" className="text-xs">
+                                                    Peso
+                                                </Label>
+                                                <div className="relative">
+                                                    <Input
+                                                        id="vital_weight"
+                                                        type="number"
+                                                        inputMode="decimal"
+                                                        step="0.1"
+                                                        disabled={isSigned}
+                                                        value={data.vital_signs.weight_kg ?? ''}
+                                                        onChange={(e) => updateVital('weight_kg', e.target.value)}
+                                                        placeholder="70.0"
+                                                        className="pr-9 tabular-nums"
+                                                    />
+                                                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                        kg
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="vital_height" className="text-xs">
+                                                    Talla
+                                                </Label>
+                                                <div className="relative">
+                                                    <Input
+                                                        id="vital_height"
+                                                        type="number"
+                                                        inputMode="decimal"
+                                                        step="0.5"
+                                                        disabled={isSigned}
+                                                        value={data.vital_signs.height_cm ?? ''}
+                                                        onChange={(e) => updateVital('height_cm', e.target.value)}
+                                                        placeholder="170"
+                                                        className="pr-9 tabular-nums"
+                                                    />
+                                                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                                                        cm
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/35 px-3 py-2 sm:col-span-1">
+                                                <div>
+                                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                                        IMC calculado
+                                                    </p>
+                                                    <p className="text-base font-semibold tabular-nums text-foreground">
+                                                        {computedBmi !== null ? `${computedBmi} kg/m²` : '—'}
+                                                    </p>
+                                                </div>
+                                                {computedBmi !== null && (
+                                                    <span
+                                                        className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                                                        style={
+                                                            bmiTone(computedBmi) === 'normal'
+                                                                ? {
+                                                                      borderColor: 'var(--status-paid-border)',
+                                                                      backgroundColor: 'var(--status-paid-bg)',
+                                                                      color: 'var(--status-paid-fg)',
+                                                                  }
+                                                                : bmiTone(computedBmi) === 'alert'
+                                                                  ? {
+                                                                        borderColor: 'var(--status-void-border)',
+                                                                        backgroundColor: 'var(--status-void-bg)',
+                                                                        color: 'var(--status-void-fg)',
+                                                                    }
+                                                                  : {
+                                                                        borderColor: 'var(--status-pending-border)',
+                                                                        backgroundColor: 'var(--status-pending-bg)',
+                                                                        color: 'var(--status-pending-fg)',
+                                                                    }
+                                                        }
+                                                    >
+                                                        {bmiCategory(computedBmi)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </CardContent>
+                                )}
+                            </Card>
+
+                            {/* Nota clínica principal */}
+                            <Card id="section-note" className="scroll-mt-20">
+                                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <CardTitle className="flex items-center gap-2 text-base">
+                                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                                                <Stethoscope className="h-4 w-4" />
+                                            </span>
+                                            Nota clínica
+                                        </CardTitle>
                                     </div>
 
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="diagnosis">Diagnóstico</Label>
-                                        <RichTextEditor
-                                            id="diagnosis"
-                                            value={data.diagnosis}
-                                            onChange={(nextValue) => setData('diagnosis', nextValue)}
-                                            disabled={isSigned}
-                                            placeholder="Impresión diagnóstica principal y diferenciales..."
-                                            editorClassName="min-h-[110px]"
-                                        />
-                                        {errors.diagnosis && (
-                                            <p className="text-xs text-destructive">
-                                                {errors.diagnosis}
-                                            </p>
-                                        )}
+                                    {!isSigned && noteTemplates.length > 0 && (
+                                        <div className="flex items-center gap-1.5">
+                                            <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                                            <Select
+                                                value={selectedNoteTemplate || ''}
+                                                onValueChange={(value) => applyNoteTemplate(value)}
+                                            >
+                                                <SelectTrigger
+                                                    aria-label="Aplicar plantilla de informe"
+                                                    className="h-8 w-60 border-primary/25 bg-primary/5 text-xs font-medium text-foreground"
+                                                >
+                                                    <SelectValue placeholder="Aplicar plantilla..." />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {noteTemplates.map((tpl) => (
+                                                        <SelectItem key={tpl.id} value={String(tpl.id)}>
+                                                            [{tpl.type_label}] {tpl.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    )}
+                                </CardHeader>
+
+                                <CardContent className="space-y-6">
+                                    {/* Bloque 1: Anamnesis */}
+                                    <div className="space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                                Anamnesis
+                                            </span>
+                                            <div className="h-px flex-1 bg-border/70" />
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="chief_complaint">
+                                                Motivo de consulta <span className="text-destructive">*</span>
+                                            </Label>
+                                            <Textarea
+                                                id="chief_complaint"
+                                                required
+                                                disabled={isSigned}
+                                                value={data.chief_complaint}
+                                                onChange={(e) => setData('chief_complaint', e.target.value)}
+                                                placeholder="Motivo principal..."
+                                                className={`min-h-[68px] ${
+                                                    errors.chief_complaint ? 'border-destructive focus-visible:ring-destructive/30' : ''
+                                                }`}
+                                            />
+                                            {errors.chief_complaint && (
+                                                <p role="alert" className="flex items-center gap-1 text-xs text-destructive">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    {errors.chief_complaint}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="symptoms">Síntomas y examen físico</Label>
+                                            <Textarea
+                                                id="symptoms"
+                                                disabled={isSigned}
+                                                value={data.symptoms}
+                                                onChange={(e) => setData('symptoms', e.target.value)}
+                                                placeholder="Evolución y hallazgos relevantes..."
+                                                className="min-h-[96px]"
+                                            />
+                                            {errors.symptoms && (
+                                                <p role="alert" className="flex items-center gap-1 text-xs text-destructive">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    {errors.symptoms}
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
 
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="observations">
-                                            Informe médico / Observaciones
-                                        </Label>
-                                        <RichTextEditor
-                                            id="observations"
-                                            value={data.observations}
-                                            onChange={(nextValue) => setData('observations', nextValue)}
-                                            disabled={isSigned}
-                                            placeholder="Plan de seguimiento, informe médico o estudios solicitados..."
-                                            editorClassName="min-h-[180px]"
-                                        />
-                                        {errors.observations && (
-                                            <p className="text-xs text-destructive">
-                                                {errors.observations}
-                                            </p>
-                                        )}
+                                    {/* Bloque 2: Evaluación y diagnóstico (CIE-10 + Diagnóstico juntos) */}
+                                    <div className="space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                                Diagnóstico
+                                            </span>
+                                            <div className="h-px flex-1 bg-border/70" />
+                                        </div>
+
+                                        <div className="space-y-2 rounded-lg border border-border/80 bg-muted/20 p-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="cie10_picker" className="text-xs font-medium">
+                                                    CIE-10
+                                                </Label>
+                                                {data.cie10_codes.length > 0 && (
+                                                    <Badge variant="secondary" className="px-2 py-0 text-[10px] tabular-nums">
+                                                        {data.cie10_codes.length}{' '}
+                                                        {data.cie10_codes.length === 1 ? 'código' : 'códigos'}
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                            {!isSigned && (
+                                                <SearchableSelect
+                                                    id="cie10_picker"
+                                                    value={cie10Selection}
+                                                    onValueChange={addCie10Code}
+                                                    options={cie10Options}
+                                                    placeholder="Buscar CIE-10 (ej. I10, J02.9)..."
+                                                    searchPlaceholder="Filtrar o crear código..."
+                                                    quickCreateLabel="Añadir código"
+                                                    onQuickCreate={handleQuickCreateCie10}
+                                                    allowClear={false}
+                                                />
+                                            )}
+                                            {data.cie10_codes.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                                    {data.cie10_codes.map((entry) => (
+                                                        <span
+                                                            key={entry.code}
+                                                            className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-card px-2.5 py-1 text-xs font-medium text-primary shadow-2xs"
+                                                        >
+                                                            <span className="font-mono font-semibold">
+                                                                {entry.code}
+                                                            </span>
+                                                            <span className="text-foreground">
+                                                                {entry.description}
+                                                            </span>
+                                                            {!isSigned && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeCie10Code(entry.code)}
+                                                                    className="cursor-pointer rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
+                                                                    aria-label={`Quitar código ${entry.code}`}
+                                                                >
+                                                                    <X className="h-3 w-3" />
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="diagnosis">Impresión diagnóstica</Label>
+                                            <RichTextEditor
+                                                id="diagnosis"
+                                                value={data.diagnosis}
+                                                onChange={(nextValue) => setData('diagnosis', nextValue)}
+                                                disabled={isSigned}
+                                                invalid={Boolean(errors.diagnosis)}
+                                                placeholder="Diagnóstico principal y diferenciales..."
+                                                editorClassName="min-h-[110px]"
+                                            />
+                                            {errors.diagnosis && (
+                                                <p role="alert" className="flex items-center gap-1 text-xs text-destructive">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    {errors.diagnosis}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Bloque 3: Plan e informe médico */}
+                                    <div className="space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                                Plan / Informe
+                                            </span>
+                                            <div className="h-px flex-1 bg-border/70" />
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="observations">
+                                                Observaciones / Informe médico
+                                            </Label>
+                                            <RichTextEditor
+                                                id="observations"
+                                                value={data.observations}
+                                                onChange={(nextValue) => setData('observations', nextValue)}
+                                                disabled={isSigned}
+                                                invalid={Boolean(errors.observations)}
+                                                placeholder="Plan, estudios o seguimiento..."
+                                                editorClassName="min-h-[150px]"
+                                            />
+                                            {errors.observations && (
+                                                <p role="alert" className="flex items-center gap-1 text-xs text-destructive">
+                                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                                    {errors.observations}
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
                                 </CardContent>
                             </Card>
 
-                            <PrescriptionBuilder
-                                patientId={patient.id}
-                                patientAllergies={patient.allergies}
-                                excludeConsultationId={consultation?.id ?? null}
-                                items={data.prescription_items}
-                                notes={data.prescription_notes}
-                                onItemsChange={(nextItems) => {
-                                    setData('prescription_items', nextItems);
-                                    setAllergyOverrideAccepted(false);
-                                }}
-                                onNotesChange={(nextNotes) => setData('prescription_notes', nextNotes)}
-                                templates={prescriptionTemplates}
-                                recentMedications={recentMedications}
-                                hasPreviousPrescription={hasPreviousPrescription}
-                                disabled={isSigned}
-                                errors={errors as Record<string, string>}
-                                allergyOverrideAccepted={allergyOverrideAccepted}
-                                onAllergyOverrideChange={setAllergyOverrideAccepted}
-                            />
+                            <div id="section-prescription" className="scroll-mt-20">
+                                <PrescriptionBuilder
+                                    patientId={patient.id}
+                                    patientAllergies={patient.allergies}
+                                    excludeConsultationId={consultation?.id ?? null}
+                                    items={data.prescription_items}
+                                    notes={data.prescription_notes}
+                                    onItemsChange={(nextItems) => {
+                                        setData('prescription_items', nextItems);
+                                        setAllergyOverrideAccepted(false);
+                                    }}
+                                    onNotesChange={(nextNotes) => setData('prescription_notes', nextNotes)}
+                                    templates={prescriptionTemplates}
+                                    recentMedications={recentMedications}
+                                    hasPreviousPrescription={hasPreviousPrescription}
+                                    disabled={isSigned}
+                                    errors={errors as Record<string, string>}
+                                    allergyOverrideAccepted={allergyOverrideAccepted}
+                                    onAllergyOverrideChange={setAllergyOverrideAccepted}
+                                />
+                            </div>
 
                             {/* Consultation Fee & Billing Card */}
-                            <Card>
+                            <Card id="section-billing" className="scroll-mt-20">
                                 <CardHeader className="pb-3">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
                                             <CardTitle className="flex items-center gap-2 text-base">
-                                                <Wallet className="h-4 w-4 text-primary" />
-                                                Honorarios y cobro de consulta
+                                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                                                    <Wallet className="h-4 w-4" />
+                                                </span>
+                                                Honorarios
                                             </CardTitle>
-                                            <CardDescription>
-                                                Define o ajusta el monto de esta consulta para que recepción lo cobre en caja.
-                                            </CardDescription>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             {paymentStatus === 'paid' ? (
@@ -1286,9 +1789,9 @@ export default function ConsultationWorkspace({
                                     </div>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    <div className="grid gap-3 sm:grid-cols-4">
+                                    <div className="grid gap-3 sm:grid-cols-2">
                                         {services.length > 0 && (
-                                            <div className="space-y-1.5 sm:col-span-2">
+                                            <div className="space-y-1.5">
                                                 <Label htmlFor="consult_service">
                                                     Procedimiento / servicio
                                                 </Label>
@@ -1305,13 +1808,7 @@ export default function ConsultationWorkspace({
                                             </div>
                                         )}
 
-                                        <div
-                                            className={
-                                                services.length > 0
-                                                    ? 'space-y-1.5 sm:col-span-2'
-                                                    : 'space-y-1.5 sm:col-span-4'
-                                            }
-                                        >
+                                        <div className={`space-y-1.5 ${services.length > 0 ? '' : 'sm:col-span-2'}`}>
                                             <Label htmlFor="consult_insurer">Aseguradora / ARS</Label>
                                             <SearchableSelect
                                                 id="consult_insurer"
@@ -1326,25 +1823,30 @@ export default function ConsultationWorkspace({
                                                 onQuickCreate={handleQuickCreateInsurer}
                                             />
                                         </div>
+                                    </div>
 
+                                    <div className="grid gap-3 sm:grid-cols-3">
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="consult_fee">
-                                                Monto ({getCurrencySymbol(data.currency)})
-                                            </Label>
-                                            <Input
-                                                id="consult_fee"
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                disabled={isSigned}
-                                                value={feeInput}
-                                                onChange={(e) => setFeeInput(e.target.value)}
-                                                placeholder="0.00"
-                                                className="tabular-nums"
-                                            />
+                                            <Label htmlFor="consult_fee">Monto</Label>
+                                            <div className="relative">
+                                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                                                    {getCurrencySymbol(data.currency)}
+                                                </span>
+                                                <Input
+                                                    id="consult_fee"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0"
+                                                    step="0.01"
+                                                    disabled={isSigned}
+                                                    value={feeInput}
+                                                    onChange={(e) => setFeeInput(e.target.value)}
+                                                    placeholder="0.00"
+                                                    className="pl-11 tabular-nums"
+                                                />
+                                            </div>
                                             {(errors as Record<string, string>).fee_cents && (
-                                                <p className="text-xs text-destructive">
+                                                <p role="alert" className="text-xs text-destructive">
                                                     {(errors as Record<string, string>).fee_cents}
                                                 </p>
                                             )}
@@ -1352,20 +1854,25 @@ export default function ConsultationWorkspace({
 
                                         <div className="space-y-1.5">
                                             <Label htmlFor="consult_discount">Descuento</Label>
-                                            <Input
-                                                id="consult_discount"
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                disabled={isSigned}
-                                                value={discountInput}
-                                                onChange={(e) => setDiscountInput(e.target.value)}
-                                                placeholder="0.00"
-                                                className="tabular-nums"
-                                            />
+                                            <div className="relative">
+                                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                                                    {getCurrencySymbol(data.currency)}
+                                                </span>
+                                                <Input
+                                                    id="consult_discount"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0"
+                                                    step="0.01"
+                                                    disabled={isSigned}
+                                                    value={discountInput}
+                                                    onChange={(e) => setDiscountInput(e.target.value)}
+                                                    placeholder="0.00"
+                                                    className="pl-11 tabular-nums"
+                                                />
+                                            </div>
                                             {(errors as Record<string, string>).discount_cents && (
-                                                <p className="text-xs text-destructive">
+                                                <p role="alert" className="text-xs text-destructive">
                                                     {(errors as Record<string, string>).discount_cents}
                                                 </p>
                                             )}
@@ -1373,20 +1880,25 @@ export default function ConsultationWorkspace({
 
                                         <div className="space-y-1.5">
                                             <Label htmlFor="consult_insurance">Cobertura ARS</Label>
-                                            <Input
-                                                id="consult_insurance"
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                disabled={isSigned}
-                                                value={insuranceInput}
-                                                onChange={(e) => setInsuranceInput(e.target.value)}
-                                                placeholder="0.00"
-                                                className="tabular-nums"
-                                            />
+                                            <div className="relative">
+                                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                                                    {getCurrencySymbol(data.currency)}
+                                                </span>
+                                                <Input
+                                                    id="consult_insurance"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0"
+                                                    step="0.01"
+                                                    disabled={isSigned}
+                                                    value={insuranceInput}
+                                                    onChange={(e) => setInsuranceInput(e.target.value)}
+                                                    placeholder="0.00"
+                                                    className="pl-11 tabular-nums"
+                                                />
+                                            </div>
                                             {(errors as Record<string, string>).insurance_coverage_cents && (
-                                                <p className="text-xs text-destructive">
+                                                <p role="alert" className="text-xs text-destructive">
                                                     {
                                                         (errors as Record<string, string>)
                                                             .insurance_coverage_cents
@@ -1394,12 +1906,41 @@ export default function ConsultationWorkspace({
                                                 </p>
                                             )}
                                         </div>
+                                    </div>
 
-                                        <div className="flex flex-col justify-end rounded-lg border border-border bg-muted/40 px-3 py-2">
-                                            <span className="text-[11px] font-medium text-muted-foreground">
-                                                Total paciente
+                                    {/* Desglose financiero en vivo */}
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 px-4 py-3">
+                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                                            <span>
+                                                Subtotal:{' '}
+                                                <strong className="text-foreground">
+                                                    {computedFeeCents !== null
+                                                        ? formatMoney(computedFeeCents, data.currency)
+                                                        : '—'}
+                                                </strong>
                                             </span>
-                                            <span className="text-base font-semibold tabular-nums text-foreground">
+                                            {computedDiscountCents > 0 && (
+                                                <span>
+                                                    − Descuento:{' '}
+                                                    <strong className="text-foreground">
+                                                        {formatMoney(computedDiscountCents, data.currency)}
+                                                    </strong>
+                                                </span>
+                                            )}
+                                            {computedInsuranceCents > 0 && (
+                                                <span>
+                                                    − Cobertura ARS:{' '}
+                                                    <strong className="text-foreground">
+                                                        {formatMoney(computedInsuranceCents, data.currency)}
+                                                    </strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-baseline gap-2">
+                                            <span className="text-xs font-medium text-muted-foreground">
+                                                Total paciente:
+                                            </span>
+                                            <span className="text-lg font-semibold tabular-nums text-primary">
                                                 {computedNetDueCents !== null
                                                     ? formatMoney(computedNetDueCents, data.currency)
                                                     : '—'}
@@ -1409,15 +1950,43 @@ export default function ConsultationWorkspace({
                                 </CardContent>
                             </Card>
 
+                            {/* Barra flotante fija de acciones de guardado */}
                             {!isSigned && (
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs text-muted-foreground">
-                                        {hasUnacknowledgedAllergyConflict
-                                            ? 'Confirma la alerta de alergias en el recetario antes de guardar.'
-                                            : hasUnsavedChanges
-                                              ? 'Hay cambios pendientes por guardar.'
-                                              : 'Todos los cambios guardados.'}
-                                    </span>
+                                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85">
+                                    <div className="flex items-center gap-2 text-xs">
+                                        {hasUnacknowledgedAllergyConflict ? (
+                                            <>
+                                                <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+                                                <span className="font-medium text-destructive">
+                                                    Confirma la alerta de alergia antes de guardar
+                                                </span>
+                                            </>
+                                        ) : hasUnsavedChanges ? (
+                                            <>
+                                                <span
+                                                    className="h-2 w-2 shrink-0 rounded-full"
+                                                    style={{ backgroundColor: 'var(--status-pending-fg)' }}
+                                                    aria-hidden="true"
+                                                />
+                                                <span className="font-medium text-foreground">
+                                                    Sin guardar
+                                                </span>
+                                                <span className="hidden text-muted-foreground sm:inline">
+                                                    · Ctrl+S
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <CheckCircle2
+                                                    className="h-4 w-4 shrink-0"
+                                                    style={{ color: 'var(--status-paid-fg)' }}
+                                                />
+                                                <span className="text-muted-foreground">
+                                                    Guardado
+                                                </span>
+                                            </>
+                                        )}
+                                    </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         <Button
                                             type="submit"
@@ -1426,7 +1995,7 @@ export default function ConsultationWorkspace({
                                             variant={appointment ? 'outline' : 'default'}
                                         >
                                             <Save className="h-4 w-4" />
-                                            Guardar consulta y receta
+                                            Guardar
                                         </Button>
 
                                         {appointment && appointment.status !== 'completed' && (
@@ -1437,7 +2006,7 @@ export default function ConsultationWorkspace({
                                                 onClick={() => submitConsultation(true)}
                                             >
                                                 <CheckCircle2 className="h-4 w-4" />
-                                                Guardar y finalizar cita
+                                                Guardar y finalizar
                                             </Button>
                                         )}
                                     </div>
@@ -1513,18 +2082,21 @@ export default function ConsultationWorkspace({
                             </Card>
                         )}
 
-                        <DocumentDeliveryPanel
-                            consultationId={consultation?.id ?? null}
-                            patient={patient}
-                            doctorClinic={doctorClinic}
-                            hasUnsavedChanges={hasUnsavedChanges}
-                            onSaveBeforePdf={() => submitConsultation(false)}
-                            saving={processing}
-                        />
+                        <div id="section-documents" className="scroll-mt-20">
+                            <DocumentDeliveryPanel
+                                consultationId={consultation?.id ?? null}
+                                patient={patient}
+                                doctorClinic={doctorClinic}
+                                hasUnsavedChanges={hasUnsavedChanges}
+                                onSaveBeforePdf={() => submitConsultation(false)}
+                                saving={processing}
+                                labStudiesCatalog={labStudiesCatalog}
+                            />
+                        </div>
                     </div>
 
                     {/* Columna derecha: Línea de tiempo clínica */}
-                    <div className="min-w-0 lg:col-span-4">
+                    <div className="min-w-0 lg:sticky lg:top-6 lg:col-span-4 lg:self-start">
                         <ClinicalTimelinePanel
                             consultations={timelineConsultations}
                             documents={timelineDocuments}

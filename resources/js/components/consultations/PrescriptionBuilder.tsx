@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Copy, Pill, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -223,12 +223,16 @@ export function PrescriptionBuilder({
             <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <CardTitle className="flex items-center gap-2 text-base">
-                        <Pill className="h-4 w-4 text-primary" />
-                        Recetario dinámico
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                            <Pill className="h-4 w-4" />
+                        </span>
+                        Receta
+                        {items.length > 0 && (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                                {items.length}
+                            </span>
+                        )}
                     </CardTitle>
-                    <CardDescription>
-                        Agrega medicamentos con posología rápida, aplica un combo o repite la última receta.
-                    </CardDescription>
                 </div>
 
                 {!disabled && (
@@ -263,7 +267,7 @@ export function PrescriptionBuilder({
                             onClick={handleDuplicateClick}
                         >
                             <Copy className="h-3.5 w-3.5" />
-                            Repetir última receta
+                            Repetir última
                         </Button>
 
                         <Button type="button" size="sm" onClick={addItem}>
@@ -337,15 +341,34 @@ export function PrescriptionBuilder({
                 )}
 
                 {items.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border py-8 text-center">
+                    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/15 px-4 py-8 text-center">
+                        <span className="mb-2.5 inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            <Pill className="h-5 w-5" aria-hidden="true" />
+                        </span>
                         <p className="text-sm font-medium text-foreground">
-                            Sin medicamentos agregados
+                            Sin medicamentos
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                            {disabled
-                                ? 'No se prescribieron medicamentos en esta consulta.'
-                                : 'Haz clic en «Medicamento», aplica un combo o repite la última receta.'}
-                        </p>
+                        {!disabled && (
+                            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                                <Button type="button" size="sm" onClick={addItem}>
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Agregar medicamento
+                                </Button>
+                                {hasPreviousPrescription && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={duplicating}
+                                        loading={duplicating}
+                                        onClick={handleDuplicateClick}
+                                    >
+                                        <Copy className="h-3.5 w-3.5" />
+                                        Repetir última
+                                    </Button>
+                                )}
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-3">
@@ -355,155 +378,183 @@ export function PrescriptionBuilder({
                                 (c) => c.medication === item.medication,
                             );
                             const medError = errors[`prescription_items.${idx}.medication`];
+                            const posologySummary = [item.dosage, item.frequency, item.duration]
+                                .map((part) => part.trim())
+                                .filter(Boolean)
+                                .join(' · ');
 
                             return (
                                 <div
                                     key={rowId}
-                                    className={`space-y-2.5 rounded-lg border p-3 ${
+                                    className={`overflow-hidden rounded-xl border transition-colors ${
                                         hasRowConflict
                                             ? 'border-destructive/60 bg-destructive/5'
-                                            : 'border-border bg-muted/25'
+                                            : activeChipRow === idx
+                                              ? 'border-primary/40 bg-card shadow-xs'
+                                              : 'border-border bg-muted/20'
                                     }`}
                                 >
-                                    <div className="grid gap-2.5 sm:grid-cols-12">
-                                        <div className="space-y-1 sm:col-span-4">
-                                            <Label htmlFor={`rx-med-${rowId}`} className="text-xs">
-                                                Medicamento *
-                                            </Label>
-                                            <Input
-                                                id={`rx-med-${rowId}`}
-                                                list="recent-medications-list"
-                                                disabled={disabled}
-                                                value={item.medication}
-                                                onFocus={() => setActiveChipRow(idx)}
-                                                onChange={(e) =>
-                                                    updateItem(idx, 'medication', e.target.value)
-                                                }
-                                                placeholder="Ej. Amoxicilina 500 mg"
-                                            />
-                                            {medError && (
-                                                <p className="text-[11px] text-destructive">
-                                                    {medError}
-                                                </p>
+                                    {/* Cabecera numerada para escaneo rápido */}
+                                    <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/35 px-3 py-1.5">
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold tabular-nums text-primary">
+                                                {idx + 1}
+                                            </span>
+                                            <span className="truncate text-xs font-semibold text-foreground">
+                                                {item.medication.trim() || 'Nuevo medicamento'}
+                                            </span>
+                                            {posologySummary && (
+                                                <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
+                                                    — {posologySummary}
+                                                </span>
                                             )}
                                         </div>
-                                        <div className="space-y-1 sm:col-span-2">
-                                            <Label htmlFor={`rx-dosage-${rowId}`} className="text-xs">
-                                                Dosis
-                                            </Label>
-                                            <Input
-                                                id={`rx-dosage-${rowId}`}
-                                                disabled={disabled}
-                                                value={item.dosage}
-                                                onFocus={() => setActiveChipRow(idx)}
-                                                onChange={(e) =>
-                                                    updateItem(idx, 'dosage', e.target.value)
-                                                }
-                                                placeholder="1 cápsula"
-                                            />
-                                        </div>
-                                        <div className="space-y-1 sm:col-span-3">
-                                            <Label htmlFor={`rx-freq-${rowId}`} className="text-xs">
-                                                Frecuencia
-                                            </Label>
-                                            <Input
-                                                id={`rx-freq-${rowId}`}
-                                                disabled={disabled}
-                                                value={item.frequency}
-                                                onFocus={() => setActiveChipRow(idx)}
-                                                onChange={(e) =>
-                                                    updateItem(idx, 'frequency', e.target.value)
-                                                }
-                                                placeholder="Cada 8 horas"
-                                            />
-                                        </div>
-                                        <div className="space-y-1 sm:col-span-2">
-                                            <Label htmlFor={`rx-dur-${rowId}`} className="text-xs">
-                                                Duración
-                                            </Label>
-                                            <Input
-                                                id={`rx-dur-${rowId}`}
-                                                disabled={disabled}
-                                                value={item.duration}
-                                                onFocus={() => setActiveChipRow(idx)}
-                                                onChange={(e) =>
-                                                    updateItem(idx, 'duration', e.target.value)
-                                                }
-                                                placeholder="7 días"
-                                            />
-                                        </div>
-                                        <div className="flex items-end justify-end sm:col-span-1">
-                                            {!disabled && (
-                                                <Button
-                                                    type="button"
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    className="h-9 w-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                                    onClick={() => removeItem(idx)}
-                                                    aria-label={`Quitar medicamento ${item.medication || idx + 1}`}
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            )}
-                                        </div>
+                                        {!disabled && (
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="ghost"
+                                                className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                onClick={() => removeItem(idx)}
+                                                aria-label={`Quitar medicamento ${item.medication || idx + 1}`}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        )}
                                     </div>
 
-                                    {!disabled && activeChipRow === idx && (
-                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                <span className="text-muted-foreground">Frec.:</span>
-                                                {POSOLOGY_FREQUENCY_CHIPS.map((chip) => (
-                                                    <button
-                                                        key={chip}
-                                                        type="button"
-                                                        onClick={() =>
-                                                            updateItem(idx, 'frequency', chip)
-                                                        }
-                                                        className={`rounded-md border px-1.5 py-0.5 transition-colors ${
-                                                            item.frequency === chip
-                                                                ? 'border-primary bg-primary/10 font-medium text-primary'
-                                                                : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                                                        }`}
-                                                    >
-                                                        {chip}
-                                                    </button>
-                                                ))}
+                                    <div className="space-y-2.5 p-3">
+                                        <div className="grid gap-2.5 sm:grid-cols-12">
+                                            <div className="space-y-1 sm:col-span-5">
+                                                <Label htmlFor={`rx-med-${rowId}`} className="text-xs">
+                                                    Medicamento <span className="text-destructive">*</span>
+                                                </Label>
+                                                <Input
+                                                    id={`rx-med-${rowId}`}
+                                                    list="recent-medications-list"
+                                                    disabled={disabled}
+                                                    value={item.medication}
+                                                    onFocus={() => setActiveChipRow(idx)}
+                                                    onChange={(e) =>
+                                                        updateItem(idx, 'medication', e.target.value)
+                                                    }
+                                                    placeholder="Ej. Amoxicilina 500 mg"
+                                                    className="bg-card"
+                                                />
+                                                {medError && (
+                                                    <p role="alert" className="text-[11px] text-destructive">
+                                                        {medError}
+                                                    </p>
+                                                )}
                                             </div>
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                <span className="text-muted-foreground">Dur.:</span>
-                                                {POSOLOGY_DURATION_CHIPS.map((chip) => (
-                                                    <button
-                                                        key={chip}
-                                                        type="button"
-                                                        onClick={() =>
-                                                            updateItem(idx, 'duration', chip)
-                                                        }
-                                                        className={`rounded-md border px-1.5 py-0.5 transition-colors ${
-                                                            item.duration === chip
-                                                                ? 'border-primary bg-primary/10 font-medium text-primary'
-                                                                : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                                                        }`}
-                                                    >
-                                                        {chip}
-                                                    </button>
-                                                ))}
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <Label htmlFor={`rx-dosage-${rowId}`} className="text-xs">
+                                                    Dosis
+                                                </Label>
+                                                <Input
+                                                    id={`rx-dosage-${rowId}`}
+                                                    disabled={disabled}
+                                                    value={item.dosage}
+                                                    onFocus={() => setActiveChipRow(idx)}
+                                                    onChange={(e) =>
+                                                        updateItem(idx, 'dosage', e.target.value)
+                                                    }
+                                                    placeholder="1 cápsula"
+                                                    className="bg-card"
+                                                />
+                                            </div>
+                                            <div className="space-y-1 sm:col-span-3">
+                                                <Label htmlFor={`rx-freq-${rowId}`} className="text-xs">
+                                                    Frecuencia
+                                                </Label>
+                                                <Input
+                                                    id={`rx-freq-${rowId}`}
+                                                    disabled={disabled}
+                                                    value={item.frequency}
+                                                    onFocus={() => setActiveChipRow(idx)}
+                                                    onChange={(e) =>
+                                                        updateItem(idx, 'frequency', e.target.value)
+                                                    }
+                                                    placeholder="Cada 8 horas"
+                                                    className="bg-card"
+                                                />
+                                            </div>
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <Label htmlFor={`rx-dur-${rowId}`} className="text-xs">
+                                                    Duración
+                                                </Label>
+                                                <Input
+                                                    id={`rx-dur-${rowId}`}
+                                                    disabled={disabled}
+                                                    value={item.duration}
+                                                    onFocus={() => setActiveChipRow(idx)}
+                                                    onChange={(e) =>
+                                                        updateItem(idx, 'duration', e.target.value)
+                                                    }
+                                                    placeholder="7 días"
+                                                    className="bg-card"
+                                                />
                                             </div>
                                         </div>
-                                    )}
 
-                                    <div className="space-y-1">
-                                        <Label htmlFor={`rx-inst-${rowId}`} className="sr-only">
-                                            Indicaciones adicionales del medicamento {idx + 1}
-                                        </Label>
-                                        <Input
-                                            id={`rx-inst-${rowId}`}
-                                            disabled={disabled}
-                                            value={item.instructions}
-                                            onChange={(e) =>
-                                                updateItem(idx, 'instructions', e.target.value)
-                                            }
-                                            placeholder="Indicaciones adicionales (ej. tomar después de las comidas)"
-                                        />
+                                        {!disabled && activeChipRow === idx && (
+                                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-[11px]">
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    <span className="font-medium text-muted-foreground">Frec.:</span>
+                                                    {POSOLOGY_FREQUENCY_CHIPS.map((chip) => (
+                                                        <button
+                                                            key={chip}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                updateItem(idx, 'frequency', chip)
+                                                            }
+                                                            className={`cursor-pointer rounded-md border px-2 py-1 transition-colors ${
+                                                                item.frequency === chip
+                                                                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                                                                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                                                            }`}
+                                                        >
+                                                            {chip}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    <span className="font-medium text-muted-foreground">Dur.:</span>
+                                                    {POSOLOGY_DURATION_CHIPS.map((chip) => (
+                                                        <button
+                                                            key={chip}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                updateItem(idx, 'duration', chip)
+                                                            }
+                                                            className={`cursor-pointer rounded-md border px-2 py-1 transition-colors ${
+                                                                item.duration === chip
+                                                                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                                                                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                                                            }`}
+                                                        >
+                                                            {chip}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="space-y-1">
+                                            <Label htmlFor={`rx-inst-${rowId}`} className="sr-only">
+                                                Indicaciones adicionales del medicamento {idx + 1}
+                                            </Label>
+                                            <Input
+                                                id={`rx-inst-${rowId}`}
+                                                disabled={disabled}
+                                                value={item.instructions}
+                                                onChange={(e) =>
+                                                    updateItem(idx, 'instructions', e.target.value)
+                                                }
+                                                placeholder="Indicaciones adicionales..."
+                                                className="bg-card"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             );
@@ -513,14 +564,14 @@ export function PrescriptionBuilder({
 
                 <div className="space-y-1.5">
                     <Label htmlFor="prescription_notes" className="text-xs">
-                        Indicaciones generales de la receta
+                        Indicaciones generales
                     </Label>
                     <Textarea
                         id="prescription_notes"
                         disabled={disabled}
                         value={notes}
                         onChange={(e) => onNotesChange(e.target.value)}
-                        placeholder="Recomendaciones generales, signos de alarma, próximo control..."
+                        placeholder="Recomendaciones, signos de alarma, control..."
                         className="min-h-[68px]"
                     />
                 </div>

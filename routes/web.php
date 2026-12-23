@@ -257,6 +257,8 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             ->name('patients.consultations.create');
         Route::post('/consultations', [ConsultationController::class, 'store'])
             ->name('consultations.store');
+        Route::put('/consultations/lab-studies', [ConsultationController::class, 'updateLabStudies'])
+            ->name('consultations.lab-studies.update');
         Route::get('/consultations/{consultation}', [ConsultationController::class, 'show'])
             ->name('consultations.show');
         Route::put('/consultations/{consultation}', [ConsultationController::class, 'update'])

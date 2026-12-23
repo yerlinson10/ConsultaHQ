@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\Storage;
     'ical_privacy_mode',
     'consultation_schedule',
     'schedule_blocked_dates',
+    'lab_studies_catalog',
     'two_factor_secret',
     'two_factor_recovery_codes',
     'two_factor_confirmed_at',
@@ -57,6 +58,26 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use Auditable, HasFactory, Notifiable;
+
+    /**
+     * Default list of common lab studies offered when ordering analytics.
+     *
+     * @var list<string>
+     */
+    public const array DEFAULT_LAB_STUDIES = [
+        'Hemograma completo',
+        'Glucemia en ayunas',
+        'Hemoglobina glicosilada (HbA1c)',
+        'Perfil lipídico',
+        'Creatinina / Urea',
+        'Transaminasas (TGO / TGP)',
+        'Examen general de orina',
+        'Coprológico',
+        'TSH / T4 libre',
+        'Vitamina D',
+        'Proteína C reactiva (PCR)',
+        'Radiografía / Ecografía',
+    ];
 
     /**
      * Sensitive fields excluded from audit_logs snapshots.
@@ -92,6 +113,7 @@ class User extends Authenticatable
             'calendar_feed_created_at' => 'datetime',
             'consultation_schedule' => 'array',
             'schedule_blocked_dates' => 'array',
+            'lab_studies_catalog' => 'array',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
@@ -131,6 +153,20 @@ class User extends Authenticatable
     public function canAccessClinicalData(): bool
     {
         return $this->is_active && $this->role->canAccessClinicalData();
+    }
+
+    /**
+     * Returns the doctor's customized list of lab studies, or the defaults when unset.
+     *
+     * @return list<string>
+     */
+    public function labStudiesCatalog(): array
+    {
+        if (is_array($this->lab_studies_catalog)) {
+            return array_values($this->lab_studies_catalog);
+        }
+
+        return self::DEFAULT_LAB_STUDIES;
     }
 
     public function hasEnabledTwoFactorAuthentication(): bool

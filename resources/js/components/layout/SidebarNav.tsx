@@ -20,7 +20,7 @@ export function SidebarNav({ user, collapsed = false, onNavigate }: SidebarNavPr
     const items = getVisibleNavItems(user);
 
     return (
-        <nav aria-label="Navegación principal" className="flex flex-1 flex-col gap-1 px-3 py-4">
+        <nav aria-label="Navegación principal" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
             {!collapsed && (
                 <div className="mb-2 px-2.5">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

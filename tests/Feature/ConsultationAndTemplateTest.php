@@ -319,4 +319,73 @@ class ConsultationAndTemplateTest extends TestCase
         $this->actingAs($this->doctor)->delete("/templates/{$template->id}")->assertRedirect();
         $this->assertDatabaseMissing('medical_templates', ['id' => $template->id]);
     }
+
+    public function test_doctor_can_expand_and_reduce_lab_studies_catalog(): void
+    {
+        $this->actingAs($this->doctor)
+            ->get("/patients/{$this->patient->id}/consultations/create")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Consultations/Workspace')
+                ->where('labStudiesCatalog', User::DEFAULT_LAB_STUDIES));
+
+        $this->actingAs($this->doctor)
+            ->putJson('/consultations/lab-studies', [
+                'studies' => [
+                    '  Hemograma   completo ',
+                    'Ferritina sérica',
+                    'ferritina sérica',
+                    'Vitamina B12',
+                ],
+            ])
+            ->assertOk()
+            ->assertJson([
+                'studies' => [
+                    'Hemograma completo',
+                    'Ferritina sérica',
+                    'Vitamina B12',
+                ],
+            ]);
+
+        $this->doctor->refresh();
+        $this->assertSame(
+            ['Hemograma completo', 'Ferritina sérica', 'Vitamina B12'],
+            $this->doctor->labStudiesCatalog(),
+        );
+
+        $this->actingAs($this->doctor)
+            ->get("/patients/{$this->patient->id}/consultations/create")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Consultations/Workspace')
+                ->where('labStudiesCatalog', ['Hemograma completo', 'Ferritina sérica', 'Vitamina B12']));
+
+        $this->actingAs($this->doctor)
+            ->putJson('/consultations/lab-studies', ['studies' => []])
+            ->assertOk()
+            ->assertJson(['studies' => []]);
+
+        $this->doctor->refresh();
+        $this->assertSame([], $this->doctor->labStudiesCatalog());
+    }
+
+    public function test_secretary_cannot_update_lab_studies_catalog(): void
+    {
+        $this->actingAs($this->secretaria)
+            ->putJson('/consultations/lab-studies', ['studies' => ['Hemograma completo']])
+            ->assertForbidden();
+    }
+
+    public function test_lab_studies_catalog_validates_payload(): void
+    {
+        $this->actingAs($this->doctor)
+            ->putJson('/consultations/lab-studies', ['studies' => [str_repeat('a', 151)]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['studies.0']);
+
+        $this->actingAs($this->doctor)
+            ->putJson('/consultations/lab-studies', [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['studies']);
+    }
 }

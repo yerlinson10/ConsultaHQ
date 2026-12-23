@@ -410,8 +410,8 @@ export function ClinicalTimelinePanel({
 
     return (
         <>
-            <Card className="flex flex-col lg:sticky lg:top-16 lg:max-h-[calc(100vh-5.5rem)]">
-                <CardHeader className="space-y-2.5 pb-3">
+            <Card className="flex flex-col overflow-hidden lg:max-h-[calc(100dvh-7rem)]">
+                <CardHeader className="shrink-0 space-y-2.5 pb-3">
                     <div>
                         <CardTitle className="text-base">Línea de tiempo clínica</CardTitle>
                         <CardDescription>
@@ -429,9 +429,9 @@ export function ClinicalTimelinePanel({
                         />
                     </div>
                 </CardHeader>
-                <CardContent className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto">
+                <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
                     {backgroundNotes && (
-                        <div className="rounded-lg border border-border bg-muted/50 p-3">
+                        <div className="shrink-0 rounded-lg border border-border bg-muted/50 p-3">
                             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                                 Antecedentes rápidos
                             </p>
@@ -441,8 +441,8 @@ export function ClinicalTimelinePanel({
                         </div>
                     )}
 
-                    <Tabs defaultValue="all" className="w-full">
-                        <TabsList className="grid w-full grid-cols-3">
+                    <Tabs defaultValue="all" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                        <TabsList className="grid w-full shrink-0 grid-cols-3">
                             <TabsTrigger value="all" className="text-xs">
                                 Todo ({chronologicalAll.length})
                             </TabsTrigger>
@@ -454,53 +454,55 @@ export function ClinicalTimelinePanel({
                             </TabsTrigger>
                         </TabsList>
 
-                        <TabsContent value="all" className="space-y-2.5">
-                            {chronologicalAll.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-                                    {normalizedQuery
-                                        ? 'Sin resultados para tu búsqueda.'
-                                        : 'Primera consulta registrada para este paciente.'}
-                                </p>
-                            ) : (
-                                chronologicalAll.map((entry) => {
-                                    if (entry.kind === 'consultation') {
-                                        return renderConsultationCard(entry.item);
-                                    }
-                                    if (entry.kind === 'generated') {
-                                        return renderGeneratedCard(entry.item);
-                                    }
-                                    return renderDocumentCard(entry.item);
-                                })
-                            )}
-                        </TabsContent>
+                        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+                            <TabsContent value="all" className="mt-0 space-y-2.5">
+                                {chronologicalAll.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
+                                        {normalizedQuery
+                                            ? 'Sin resultados para tu búsqueda.'
+                                            : 'Primera consulta registrada para este paciente.'}
+                                    </p>
+                                ) : (
+                                    chronologicalAll.map((entry) => {
+                                        if (entry.kind === 'consultation') {
+                                            return renderConsultationCard(entry.item);
+                                        }
+                                        if (entry.kind === 'generated') {
+                                            return renderGeneratedCard(entry.item);
+                                        }
+                                        return renderDocumentCard(entry.item);
+                                    })
+                                )}
+                            </TabsContent>
 
-                        <TabsContent value="consultations" className="space-y-2.5">
-                            {filteredConsultations.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-                                    {normalizedQuery
-                                        ? 'Sin consultas que coincidan.'
-                                        : 'Sin consultas anteriores.'}
-                                </p>
-                            ) : (
-                                filteredConsultations.map(renderConsultationCard)
-                            )}
-                        </TabsContent>
+                            <TabsContent value="consultations" className="mt-0 space-y-2.5">
+                                {filteredConsultations.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
+                                        {normalizedQuery
+                                            ? 'Sin consultas que coincidan.'
+                                            : 'Sin consultas anteriores.'}
+                                    </p>
+                                ) : (
+                                    filteredConsultations.map(renderConsultationCard)
+                                )}
+                            </TabsContent>
 
-                        <TabsContent value="documents" className="space-y-2">
-                            {chronologicalDocs.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-                                    {normalizedQuery
-                                        ? 'Sin documentos que coincidan.'
-                                        : 'Sin documentos emitidos ni externos.'}
-                                </p>
-                            ) : (
-                                chronologicalDocs.map((entry) =>
-                                    entry.kind === 'generated'
-                                        ? renderGeneratedCard(entry.item)
-                                        : renderDocumentCard(entry.item),
-                                )
-                            )}
-                        </TabsContent>
+                            <TabsContent value="documents" className="mt-0 space-y-2">
+                                {chronologicalDocs.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
+                                        {normalizedQuery
+                                            ? 'Sin documentos que coincidan.'
+                                            : 'Sin documentos emitidos ni externos.'}
+                                    </p>
+                                ) : (
+                                    chronologicalDocs.map((entry) =>
+                                        entry.kind === 'generated'
+                                            ? renderGeneratedCard(entry.item)
+                                            : renderDocumentCard(entry.item),
+                                    )
+                                )}
+                            </TabsContent>
+                        </div>
                     </Tabs>
                 </CardContent>
             </Card>

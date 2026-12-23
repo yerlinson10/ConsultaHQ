@@ -190,11 +190,11 @@ export function AppLayout({ title, subtitle, actions, children }: AppLayoutProps
 
     return (
         <TooltipProvider delayDuration={600}>
-            <div className="flex h-screen overflow-hidden bg-background text-foreground">
+            <div className="fixed inset-0 flex overflow-hidden bg-background text-foreground">
                 {/* Desktop Sidebar */}
                 <aside
                     className={cn(
-                        'hidden lg:flex lg:h-full lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:transition-[width] lg:duration-200',
+                        'hidden lg:flex lg:h-full lg:shrink-0 lg:flex-col lg:overflow-hidden lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:transition-[width] lg:duration-200',
                         collapsed ? 'lg:w-[72px]' : 'lg:w-64',
                     )}
                 >

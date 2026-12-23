@@ -238,25 +238,27 @@ export function AppointmentDetailDialog({
                         </Select>
                     </div>
 
-                    {/* Export single event to Google / Apple */}
-                    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                        <Button asChild size="sm" variant="outline" className="flex-1 text-xs">
-                            <a
-                                href={buildGoogleCalendarUrl(appointment)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                                Google Calendar
-                            </a>
-                        </Button>
-                        <Button asChild size="sm" variant="outline" className="flex-1 text-xs">
-                            <a href={`/appointments/${appointment.id}/ics`}>
-                                <Download className="h-3.5 w-3.5" />
-                                Apple / .ics
-                            </a>
-                        </Button>
-                    </div>
+                    {/* Export single event to Google / Apple (hidden) */}
+                    {appointment && Boolean(false) && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                            <Button asChild size="sm" variant="outline" className="flex-1 text-xs">
+                                <a
+                                    href={buildGoogleCalendarUrl(appointment)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    Google Calendar
+                                </a>
+                            </Button>
+                            <Button asChild size="sm" variant="outline" className="flex-1 text-xs">
+                                <a href={`/appointments/${appointment.id}/ics`}>
+                                    <Download className="h-3.5 w-3.5" />
+                                    Apple / .ics
+                                </a>
+                            </Button>
+                        </div>
+                    )}
 
                     {/* Primary Actions */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">

@@ -6,11 +6,15 @@ import {
     FileCheck2,
     Mail,
     MessageCircle,
+    Pencil,
+    Plus,
     Printer,
+    RotateCcw,
     Save,
+    X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
     Dialog,
@@ -46,6 +50,7 @@ interface DocumentDeliveryPanelProps {
     hasUnsavedChanges?: boolean;
     onSaveBeforePdf?: () => void;
     saving?: boolean;
+    labStudiesCatalog?: string[];
 }
 
 const PDF_OPTIONS: { value: PdfDocType; label: string }[] = [
@@ -56,7 +61,7 @@ const PDF_OPTIONS: { value: PdfDocType; label: string }[] = [
     { value: 'referral', label: 'Referencia médica' },
 ];
 
-const COMMON_STUDIES = [
+const DEFAULT_COMMON_STUDIES = [
     'Hemograma completo',
     'Glucemia en ayunas',
     'Hemoglobina glicosilada (HbA1c)',
@@ -71,6 +76,10 @@ const COMMON_STUDIES = [
     'Radiografía / Ecografía',
 ];
 
+function getCsrfToken(): string {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+}
+
 function sanitizePhoneForWhatsApp(phone: string | null): string {
     if (!phone) return '';
     return phone.replace(/\D/g, '');
@@ -83,12 +92,18 @@ export function DocumentDeliveryPanel({
     hasUnsavedChanges = false,
     onSaveBeforePdf,
     saving = false,
+    labStudiesCatalog,
 }: DocumentDeliveryPanelProps) {
+    const initialStudies = labStudiesCatalog ?? DEFAULT_COMMON_STUDIES;
     const [docType, setDocType] = useState<PdfDocType>('prescription');
-    const [selectedStudies, setSelectedStudies] = useState<string[]>([
-        'Hemograma completo',
-        'Glucemia en ayunas',
-    ]);
+    const [availableStudies, setAvailableStudies] = useState<string[]>(initialStudies);
+    const [selectedStudies, setSelectedStudies] = useState<string[]>(() =>
+        ['Hemograma completo', 'Glucemia en ayunas'].filter((s) => initialStudies.includes(s)),
+    );
+    const [managingStudies, setManagingStudies] = useState(false);
+    const [newStudyName, setNewStudyName] = useState('');
+    const [savingStudies, setSavingStudies] = useState(false);
+    const [studiesError, setStudiesError] = useState<string | null>(null);
     const [otherStudies, setOtherStudies] = useState('');
     const [labInstructions, setLabInstructions] = useState('');
     const [restDays, setRestDays] = useState(3);
@@ -118,6 +133,79 @@ export function DocumentDeliveryPanel({
         setSelectedStudies((prev) =>
             prev.includes(study) ? prev.filter((item) => item !== study) : [...prev, study],
         );
+    };
+
+    const persistStudiesCatalog = async (nextStudies: string[]): Promise<boolean> => {
+        const previous = availableStudies;
+        setAvailableStudies(nextStudies);
+        setSavingStudies(true);
+        setStudiesError(null);
+
+        try {
+            const response = await fetch('/consultations/lab-studies', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                },
+                body: JSON.stringify({ studies: nextStudies }),
+            });
+
+            if (!response.ok) {
+                const payload = (await response.json().catch(() => null)) as {
+                    message?: string;
+                    errors?: Record<string, string[]>;
+                } | null;
+                const firstError = payload?.errors ? Object.values(payload.errors)[0]?.[0] : null;
+                throw new Error(
+                    firstError || payload?.message || 'No se pudo guardar la lista de analíticas.',
+                );
+            }
+
+            const data = (await response.json()) as { studies: string[] };
+            setAvailableStudies(data.studies);
+            return true;
+        } catch (err) {
+            setAvailableStudies(previous);
+            setStudiesError(
+                err instanceof Error ? err.message : 'No se pudo guardar la lista de analíticas.',
+            );
+            return false;
+        } finally {
+            setSavingStudies(false);
+        }
+    };
+
+    const handleAddStudy = async () => {
+        const clean = newStudyName.trim().replace(/\s+/g, ' ');
+        if (!clean || savingStudies) return;
+
+        if (availableStudies.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+            setStudiesError('Esa analítica ya está en la lista.');
+            return;
+        }
+
+        const nextStudies = [...availableStudies, clean];
+        const ok = await persistStudiesCatalog(nextStudies);
+        if (ok) {
+            setNewStudyName('');
+            setSelectedStudies((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+        }
+    };
+
+    const handleRemoveStudy = async (study: string) => {
+        if (savingStudies) return;
+        const nextStudies = availableStudies.filter((item) => item !== study);
+        const ok = await persistStudiesCatalog(nextStudies);
+        if (ok) {
+            setSelectedStudies((prev) => prev.filter((item) => item !== study));
+        }
+    };
+
+    const handleRestoreDefaultStudies = async () => {
+        if (savingStudies) return;
+        await persistStudiesCatalog(DEFAULT_COMMON_STUDIES);
     };
 
     const queryParams = useMemo(() => {
@@ -233,11 +321,8 @@ export function DocumentDeliveryPanel({
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                     <FileCheck2 className="h-4 w-4 text-primary" />
-                    Generar y compartir documentos (PDF)
+                    Generar documentos (PDF)
                 </CardTitle>
-                <CardDescription>
-                    Emite PDFs con tu encabezado, folio, código QR, firma y sello; descárgalos o envíalos por correo o WhatsApp.
-                </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-4">
@@ -303,25 +388,141 @@ export function DocumentDeliveryPanel({
 
                         {docType === 'lab_order' && (
                             <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3.5">
-                                <p className="text-xs font-semibold text-foreground">
-                                    Selecciona analíticas / estudios
-                                </p>
-                                <div className="grid gap-1.5 sm:grid-cols-2">
-                                    {COMMON_STUDIES.map((study) => (
-                                        <label
-                                            key={study}
-                                            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedStudies.includes(study)}
-                                                onChange={() => toggleStudy(study)}
-                                                className="h-3.5 w-3.5 rounded border-input text-primary"
-                                            />
-                                            {study}
-                                        </label>
-                                    ))}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-foreground">
+                                        Selecciona analíticas / estudios
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={managingStudies ? 'secondary' : 'ghost'}
+                                        onClick={() => {
+                                            setManagingStudies((prev) => !prev);
+                                            setStudiesError(null);
+                                        }}
+                                        className="h-7 px-2 text-xs"
+                                    >
+                                        <Pencil className="h-3 w-3" />
+                                        {managingStudies ? 'Listo' : 'Editar lista'}
+                                    </Button>
                                 </div>
+
+                                {managingStudies && (
+                                    <div className="space-y-2 rounded-md border border-border bg-background p-2.5">
+                                        <div className="flex gap-2">
+                                            <Input
+                                                id="new_lab_study"
+                                                value={newStudyName}
+                                                onChange={(e) => {
+                                                    setNewStudyName(e.target.value);
+                                                    if (studiesError) setStudiesError(null);
+                                                }}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        void handleAddStudy();
+                                                    }
+                                                }}
+                                                placeholder="Nueva analítica (ej. Ferritina sérica)"
+                                                className="h-8 text-xs"
+                                                maxLength={150}
+                                                disabled={savingStudies}
+                                            />
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() => void handleAddStudy()}
+                                                disabled={!newStudyName.trim() || savingStudies}
+                                                className="h-8 shrink-0 px-2.5 text-xs"
+                                            >
+                                                <Plus className="h-3.5 w-3.5" />
+                                                Agregar
+                                            </Button>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                            <span>
+                                                Los cambios se guardan en tu lista personal de analíticas.
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleRestoreDefaultStudies()}
+                                                disabled={savingStudies}
+                                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-50"
+                                            >
+                                                <RotateCcw className="h-3 w-3" />
+                                                Restaurar predeterminadas
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {studiesError && (
+                                    <p role="alert" className="text-xs font-medium text-destructive">
+                                        {studiesError}
+                                    </p>
+                                )}
+
+                                {availableStudies.length === 0 ? (
+                                    <div className="rounded-md border border-dashed border-border bg-background/60 px-3 py-4 text-center text-xs text-muted-foreground">
+                                        <p>Tu lista de analíticas está vacía.</p>
+                                        <div className="mt-2 flex flex-wrap justify-center gap-2">
+                                            {!managingStudies && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 text-xs"
+                                                    onClick={() => setManagingStudies(true)}
+                                                >
+                                                    <Plus className="h-3 w-3" />
+                                                    Agregar analítica
+                                                </Button>
+                                            )}
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-7 text-xs"
+                                                disabled={savingStudies}
+                                                onClick={() => void handleRestoreDefaultStudies()}
+                                            >
+                                                <RotateCcw className="h-3 w-3" />
+                                                Restaurar predeterminadas
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="grid gap-1.5 sm:grid-cols-2">
+                                        {availableStudies.map((study) => (
+                                            <div
+                                                key={study}
+                                                className="group flex items-center justify-between gap-1.5 rounded px-1 py-0.5 hover:bg-background/70"
+                                            >
+                                                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs text-foreground">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedStudies.includes(study)}
+                                                        onChange={() => toggleStudy(study)}
+                                                        className="h-3.5 w-3.5 shrink-0 rounded border-input text-primary"
+                                                    />
+                                                    <span className="truncate">{study}</span>
+                                                </label>
+                                                {managingStudies && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleRemoveStudy(study)}
+                                                        disabled={savingStudies}
+                                                        aria-label={`Eliminar ${study}`}
+                                                        title={`Eliminar ${study}`}
+                                                        className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                                                    >
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                                 <div className="space-y-1">
                                     <Label htmlFor="pdf_other_studies" className="text-xs">
                                         Otros estudios adicionales
@@ -478,22 +679,26 @@ export function DocumentDeliveryPanel({
                                 </a>
                             </Button>
 
-                            <Button type="button" size="sm" variant="outline" onClick={openEmailModal}>
-                                <Mail className="h-4 w-4" />
-                                Enviar por correo
-                            </Button>
+                            {false && (
+                                <>
+                                    <Button type="button" size="sm" variant="outline" onClick={openEmailModal}>
+                                        <Mail className="h-4 w-4" />
+                                        Enviar por correo
+                                    </Button>
 
-                            <Button
-                                asChild
-                                size="sm"
-                                variant="outline"
-                                className="border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
-                            >
-                                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-                                    <MessageCircle className="h-4 w-4" />
-                                    Enviar por WhatsApp
-                                </a>
-                            </Button>
+                                    <Button
+                                        asChild
+                                        size="sm"
+                                        variant="outline"
+                                        className="border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                    >
+                                        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                                            <MessageCircle className="h-4 w-4" />
+                                            Enviar por WhatsApp
+                                        </a>
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </>
                 )}

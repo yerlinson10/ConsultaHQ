@@ -51,6 +51,44 @@ class ConsultationController extends Controller
         return $this->renderWorkspace($request, $patient, null, null);
     }
 
+    public function updateLabStudies(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'studies' => ['present', 'array', 'max:200'],
+            'studies.*' => ['required', 'string', 'max:150'],
+        ], [
+            'studies.present' => 'La lista de analíticas es obligatoria.',
+            'studies.array' => 'Formato inválido para la lista de analíticas.',
+            'studies.max' => 'Puedes guardar hasta 200 analíticas en tu lista.',
+            'studies.*.string' => 'Cada analítica debe ser un texto válido.',
+            'studies.*.max' => 'Cada analítica no puede superar los 150 caracteres.',
+        ]);
+
+        $normalized = [];
+        $seen = [];
+
+        foreach ($validated['studies'] as $raw) {
+            $name = trim(preg_replace('/\s+/', ' ', (string) $raw) ?? '');
+            if ($name === '') {
+                continue;
+            }
+            $key = mb_strtolower($name);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $normalized[] = $name;
+        }
+
+        $request->user()->update([
+            'lab_studies_catalog' => $normalized,
+        ]);
+
+        return response()->json([
+            'studies' => $normalized,
+        ]);
+    }
+
     public function show(Request $request, Consultation $consultation): Response
     {
         Gate::authorize('view', $consultation);
@@ -639,6 +677,7 @@ class ConsultationController extends Controller
             'prescriptionTemplates' => $templates->where('type', MedicalTemplateType::PrescriptionCombo->value)->values(),
             'hasPreviousPrescription' => $hasPreviousPrescription,
             'recentMedications' => $recentMedications,
+            'labStudiesCatalog' => $doctor->labStudiesCatalog(),
         ]);
     }
 }
