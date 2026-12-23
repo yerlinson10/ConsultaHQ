@@ -96,6 +96,31 @@ services:
     networks:
       - consultahq
 
+  scheduler:
+    build:
+      context: .
+      target: ${BUILD_TARGET:-dev}
+    container_name: consultahq-scheduler
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+      REDIS_HOST: valkey
+      GOTENBERG_URL: http://gotenberg:3000
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+    networks:
+      - consultahq
+
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: consultahq-gotenberg
