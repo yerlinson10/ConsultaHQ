@@ -16,6 +16,7 @@ struct RuntimeContext {
     php_binary: PathBuf,
     laravel_dir: PathBuf,
     data_dir: PathBuf,
+    app_key: String,
     port: u16,
     children: Arc<Mutex<Vec<Child>>>,
     shutdown_done: Arc<Mutex<bool>>,
@@ -32,6 +33,7 @@ impl RuntimeContext {
             .env("APP_MODE", "desktop")
             .env("APP_ENV", "production")
             .env("APP_DEBUG", "false")
+            .env("APP_KEY", &self.app_key)
             .env("APP_DATA_DIR", &self.data_dir)
             .env("APP_URL", self.app_url())
             .env("DB_CONNECTION", "sqlite")
@@ -177,10 +179,52 @@ fn resolve_runtime_paths(app: &AppHandle) -> (PathBuf, PathBuf) {
     (php_binary, laravel_dir)
 }
 
-fn initialize_sqlite_database(data_dir: &Path, laravel_dir: &Path) -> std::io::Result<()> {
+fn ensure_persistent_app_key(php_binary: &Path, data_dir: &Path) -> Result<String, String> {
+    let key_path = data_dir.join("data").join("app.key");
+
+    if let Ok(existing) = fs::read_to_string(&key_path) {
+        let trimmed = existing.trim();
+        if trimmed.starts_with("base64:") && trimmed.len() > 20 {
+            return Ok(trimmed.to_string());
+        }
+    }
+
+    let mut cmd = Command::new(php_binary);
+    apply_no_window(&mut cmd);
+    cmd.args(["-r", "echo 'base64:'.base64_encode(random_bytes(32));"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let output = cmd
+        .output()
+        .map_err(|err| format!("No se pudo generar la clave de cifrado local: {err}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Error generando APP_KEY local: {stderr}"));
+    }
+
+    let key = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !key.starts_with("base64:") {
+        return Err("La clave APP_KEY generada no tiene el formato esperado.".to_string());
+    }
+
+    fs::write(&key_path, &key).map_err(|err| {
+        format!(
+            "No se pudo guardar APP_KEY en {}: {err}",
+            key_path.display()
+        )
+    })?;
+
+    Ok(key)
+}
+
+fn initialize_sqlite_database(data_dir: &Path, laravel_dir: &Path) -> std::io::Result<bool> {
     let target = data_dir.join("data").join("database.sqlite");
     if target.is_file() {
-        return Ok(());
+        let has_data = fs::metadata(&target).map(|m| m.len() > 0).unwrap_or(false);
+        return Ok(has_data);
     }
 
     let template = laravel_dir.join("database").join("template.sqlite");
@@ -190,7 +234,35 @@ fn initialize_sqlite_database(data_dir: &Path, laravel_dir: &Path) -> std::io::R
         fs::File::create(target)?;
     }
 
-    Ok(())
+    Ok(false)
+}
+
+fn backup_before_migrate(ctx: &RuntimeContext) {
+    let mut backup_cmd = Command::new(&ctx.php_binary);
+    ctx.apply_env(&mut backup_cmd);
+    apply_no_window(&mut backup_cmd);
+    backup_cmd
+        .args(["artisan", "app:backup-local", "--only-if-missing-today"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    if let Ok(mut child) = backup_cmd.spawn() {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(200));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+    }
 }
 
 fn find_free_port() -> u16 {
@@ -315,16 +387,24 @@ fn spawn_php_services(ctx: &RuntimeContext) -> Result<(), String> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = resolve_data_dir();
             let (php_binary, laravel_dir) = resolve_runtime_paths(&handle);
             let port = find_free_port();
 
+            if let Err(err) = ensure_data_directories(&data_dir) {
+                eprintln!("Error creando carpetas locales: {err}");
+            }
+
+            let app_key = ensure_persistent_app_key(&php_binary, &data_dir).unwrap_or_default();
+
             let ctx = Arc::new(RuntimeContext {
                 php_binary,
                 laravel_dir,
                 data_dir,
+                app_key,
                 port,
                 children: Arc::new(Mutex::new(Vec::new())),
                 shutdown_done: Arc::new(Mutex::new(false)),
@@ -340,13 +420,31 @@ pub fn run() {
                     return;
                 }
 
-                if let Err(err) = initialize_sqlite_database(&ctx.data_dir, &ctx.laravel_dir) {
+                if ctx.app_key.is_empty() {
                     update_splash_status(
                         &handle,
-                        &format!("Error inicializando SQLite: {err}"),
+                        "No se pudo inicializar la clave de cifrado local (APP_KEY).",
                         true,
                     );
                     return;
+                }
+
+                let existing_db = match initialize_sqlite_database(&ctx.data_dir, &ctx.laravel_dir)
+                {
+                    Ok(exists) => exists,
+                    Err(err) => {
+                        update_splash_status(
+                            &handle,
+                            &format!("Error inicializando SQLite: {err}"),
+                            true,
+                        );
+                        return;
+                    }
+                };
+
+                if existing_db {
+                    update_splash_status(&handle, "Verificando respaldo de seguridad…", false);
+                    backup_before_migrate(&ctx);
                 }
 
                 if let Err(err) = run_migrations(&ctx) {

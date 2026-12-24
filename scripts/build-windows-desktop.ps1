@@ -64,17 +64,18 @@ Copy-Item (Join-Path $RootDir ".env.desktop.example") (Join-Path $LaravelOut ".e
 Push-Location $LaravelOut
 try {
     composer install --no-dev --optimize-autoloader --no-interaction
-    php artisan key:generate --force
 
-    # Crear plantilla inicial de database.sqlite
+    # Crear plantilla inicial de database.sqlite (APP_KEY se genera y persiste
+    # en %LOCALAPPDATA%\ConsultorioApp\data\app.key en el primer arranque).
     $TemplateDb = Join-Path $LaravelOut "database\template.sqlite"
     if (Test-Path $TemplateDb) { Remove-Item -Force $TemplateDb }
     New-Item -ItemType File -Force -Path $TemplateDb | Out-Null
     $env:APP_MODE = "desktop"
+    $env:APP_KEY = "base64:" + [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
     $env:DB_CONNECTION = "sqlite"
     $env:DB_DATABASE = $TemplateDb
     php artisan migrate --force
-    Remove-Item Env:\APP_MODE, Env:\DB_CONNECTION, Env:\DB_DATABASE -ErrorAction SilentlyContinue
+    Remove-Item Env:\APP_MODE, Env:\APP_KEY, Env:\DB_CONNECTION, Env:\DB_DATABASE -ErrorAction SilentlyContinue
 } finally {
     Pop-Location
 }

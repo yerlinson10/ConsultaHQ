@@ -1,0 +1,183 @@
+name: Build Windows Desktop (.exe)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      PHP_VERSION: '8.4'
+      PHP_PORTABLE_URL: 'https://windows.php.net/downloads/releases/archives/php-8.4.6-nts-Win32-vs17-x64.zip'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: curl, dom, fileinfo, gd, mbstring, openssl, pdo_sqlite, sqlite3, zip
+          coverage: none
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Build frontend (Vite / React 19)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Stage portable Laravel app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Root = (Get-Location).Path
+          $LaravelOut = Join-Path $Root "src-tauri\resources\laravel"
+
+          if (Test-Path $LaravelOut) { Remove-Item -Recurse -Force $LaravelOut }
+          New-Item -ItemType Directory -Force -Path $LaravelOut | Out-Null
+
+          $ExcludeDirs = @("node_modules", ".git", ".github", "tests", "src-tauri", "docker", ".agents", ".claude", ".zed", "storage", "vendor")
+          $ExcludeFiles = @(".env", ".phpunit.result.cache", "docker-compose.yml", "Dockerfile", ".dockerignore")
+
+          robocopy $Root $LaravelOut /E /NFL /NDL /NJH /NJS /NC /NS `
+            /XD $ExcludeDirs `
+            /XF $ExcludeFiles | Out-Null
+
+          $StorageBase = Join-Path $LaravelOut "storage"
+          foreach ($sub in @(
+            "app/private",
+            "app/public",
+            "framework/cache/data",
+            "framework/cache/locks",
+            "framework/sessions",
+            "framework/views",
+            "logs"
+          )) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $StorageBase $sub) | Out-Null
+          }
+
+          Copy-Item (Join-Path $Root ".env.desktop.example") (Join-Path $LaravelOut ".env") -Force
+
+          Push-Location $LaravelOut
+          try {
+            composer install --no-dev --optimize-autoloader --no-interaction
+
+            $TemplateDb = Join-Path $LaravelOut "database\template.sqlite"
+            if (Test-Path $TemplateDb) { Remove-Item -Force $TemplateDb }
+            New-Item -ItemType File -Force -Path $TemplateDb | Out-Null
+
+            $env:APP_MODE = "desktop"
+            $env:APP_KEY = "base64:" + [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
+            $env:DB_CONNECTION = "sqlite"
+            $env:DB_DATABASE = $TemplateDb
+            php artisan migrate --force
+            Remove-Item Env:\APP_MODE, Env:\APP_KEY, Env:\DB_CONNECTION, Env:\DB_DATABASE -ErrorAction SilentlyContinue
+          } finally {
+            Pop-Location
+          }
+
+      - name: Download portable Windows PHP runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PhpOut = Join-Path (Get-Location).Path "src-tauri\resources\php"
+          if (Test-Path $PhpOut) { Remove-Item -Recurse -Force $PhpOut }
+          New-Item -ItemType Directory -Force -Path $PhpOut | Out-Null
+
+          $PhpZip = Join-Path $env:TEMP "php-win-portable.zip"
+          Invoke-WebRequest -Uri $env:PHP_PORTABLE_URL -OutFile $PhpZip
+          Expand-Archive -Path $PhpZip -DestinationPath $PhpOut -Force
+          Remove-Item -Force $PhpZip
+
+          $PhpIni = @"
+          [PHP]
+          engine = On
+          short_open_tag = Off
+          max_execution_time = 120
+          memory_limit = 512M
+          error_reporting = E_ALL & ~E_DEPRECATED & ~E_STRICT
+          display_errors = Off
+          log_errors = On
+          post_max_size = 64M
+          upload_max_filesize = 64M
+          default_charset = "UTF-8"
+          extension_dir = "ext"
+          extension=curl
+          extension=fileinfo
+          extension=gd
+          extension=mbstring
+          extension=openssl
+          extension=pdo_sqlite
+          extension=sqlite3
+          extension=zip
+          date.timezone = America/Santo_Domingo
+          "@
+          Set-Content -Path (Join-Path $PhpOut "php.ini") -Value $PhpIni -Encoding UTF8
+
+      - name: Configure updater public key (when signing secrets are set)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ConfigPath = Join-Path (Get-Location).Path "src-tauri\tauri.conf.json"
+          $Config = Get-Content -Path $ConfigPath -Raw | ConvertFrom-Json
+
+          if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PUBLIC_KEY)) {
+            $Config.plugins.updater.pubkey = $env:TAURI_SIGNING_PUBLIC_KEY.Trim()
+            $Config.bundle.createUpdaterArtifacts = $true
+            Write-Host "Updater signing enabled (public key injected)."
+          } else {
+            $Config.bundle.createUpdaterArtifacts = $false
+            Write-Host "No TAURI_SIGNING_PUBLIC_KEY secret set; building unsigned NSIS installer."
+          }
+
+          $Config | ConvertTo-Json -Depth 10 | Set-Content -Path $ConfigPath -Encoding UTF8
+
+      - name: Build Tauri NSIS installer (unsigned / manual test)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') || secrets.TAURI_SIGNING_PRIVATE_KEY == '' }}
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Upload NSIS installer artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') || secrets.TAURI_SIGNING_PRIVATE_KEY == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConsultaHQ-Windows-NSIS
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      - name: Build & publish signed GitHub Release (with latest.json)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: .
+          tagName: ${{ github.ref_name }}
+          releaseName: 'ConsultaHQ ${{ github.ref_name }}'
+          releaseBody: 'Instalador de escritorio para Windows (ConsultaHQ). Al actualizar se conservan todos los datos en %LOCALAPPDATA%\ConsultorioApp.'
+          releaseDraft: true
+          prerelease: false
+          args: --bundles nsis
